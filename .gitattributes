@@ -1,0 +1,48 @@
+# ==========================================
+# STM32 Watch - Git Attributes
+# ==========================================
+
+# Automatically detect text files
+* text=auto eol=lf
+
+# C / C++
+*.c       text eol=lf
+*.h       text eol=lf
+*.cpp     text eol=lf
+*.hpp     text eol=lf
+
+# Assembly
+*.s       text eol=lf
+*.S       text eol=lf
+
+# Linker scripts
+*.ld      text eol=lf
+
+# CMake
+*.cmake         text eol=lf
+CMakeLists.txt  text eol=lf
+
+# Configuration
+*.json          text eol=lf
+*.ioc           text eol=lf
+*.xml           text eol=lf
+.clangd         text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+
+# Documentation
+*.md      text eol=lf
+*.txt     text eol=lf
+
+# Scripts
+*.sh      text eol=lf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+
+# Binary files
+*.bin     binary
+*.elf     binary
+*.a       binary
+*.png     binary
+*.jpg     binary
+*.pdf     binary

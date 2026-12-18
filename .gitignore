@@ -1,0 +1,55 @@
+# ==============================
+# STM32 Watch
+# ==============================
+
+# Build directories
+/build/
+/out/
+/cmake-build-*/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+CMakeUserPresets.json
+
+# Ninja
+.ninja_deps
+.ninja_log
+build.ninja
+
+# ARM GCC build artifacts
+*.o
+*.obj
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+*.su
+
+# STM32CubeMX
+mx.scratch
+
+# IDE local settings
+.vscode/
+.settings/
+.metadata/
+
+# clangd cache
+.cache/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.bak
+*~
+
+# Operating system
+Thumbs.db
+Desktop.ini
+.DS_Store
