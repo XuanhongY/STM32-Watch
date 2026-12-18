@@ -25,8 +25,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "usb_device.h"
-#include "usbd_cdc_if.h"
+#include "log.h"
+
 
 
 /* USER CODE END Includes */
@@ -48,7 +48,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-extern USBD_HandleTypeDef hUsbDeviceFS;
+
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
@@ -57,13 +57,6 @@ const osThreadAttr_t defaultTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for logTask */
-osThreadId_t logTaskHandle;
-const osThreadAttr_t logTask_attributes = {
-  .name = "logTask",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityBelowNormal,
-};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -71,7 +64,6 @@ const osThreadAttr_t logTask_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
-void StartLogTask(void *argument);
 
 extern void MX_USB_DEVICE_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -135,9 +127,6 @@ void MX_FREERTOS_Init(void) {
   /* creation of defaultTask */
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
-  /* creation of logTask */
-  logTaskHandle = osThreadNew(StartLogTask, NULL, &logTask_attributes);
-
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -157,50 +146,21 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartDefaultTask */
 void StartDefaultTask(void *argument)
 {
-    MX_USB_DEVICE_Init();
+  /* init code for USB_DEVICE */
+  MX_USB_DEVICE_Init();
+  /* USER CODE BEGIN StartDefaultTask */
+    Log_Init();// 初始化日志模块
 
-    /* USER CODE BEGIN StartDefaultTask */
-
-    static uint8_t msg[] =
-        "[INFO] STM32-Watch USB CDC Test OK\r\n";
+    uint8_t count = 0;
 
     for (;;)
     {
-        if (hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED)
-        {
-            uint8_t ret = CDC_Transmit_FS(
-                msg,
-                (uint16_t)(sizeof(msg) - 1U)
-            );
-
-            if (ret == USBD_BUSY)
-            {
-                /* 本次跳过，下个周期重试 */
-            }
-        }
+        LOG("SYS","System running, count: %d", count++);
 
         osDelay(1000);
     }
 
-    /* USER CODE END StartDefaultTask */
-}
-
-/* USER CODE BEGIN Header_StartLogTask */
-/**
-* @brief Function implementing the logTask thread.
-* @param argument: Not used
-* @retval None
-*/
-/* USER CODE END Header_StartLogTask */
-void StartLogTask(void *argument)
-{
-  /* USER CODE BEGIN StartLogTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
-  /* USER CODE END StartLogTask */
+  /* USER CODE END StartDefaultTask */
 }
 
 /* Private application code --------------------------------------------------*/
