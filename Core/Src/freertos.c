@@ -25,10 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "OLED.h"
-#include "OLED_GFX.h"
-#include "OLED_Text.h"
-#include "log.h"
+#include "WatchApp.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -146,49 +143,9 @@ void StartDefaultTask(void *argument) {
   /* init code for USB_DEVICE */
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN StartDefaultTask */
-  Log_Init(); // 初始化日志模块
-
-  osDelay(2000);
-
-  OLED_Init();
-
-  OLED_Clear();
-
-  /* 外边框 */
-  OLED_DrawRoundRect(0, 0, 128, 64, 6, OLED_WHITE);
-
-  /* 模拟时钟表盘 */
-  OLED_DrawCircle(32, 32, 24, OLED_WHITE);
-
-  /* 时针 */
-  OLED_DrawLine(32, 32, 21, 20, OLED_WHITE);
-
-  /* 分针 */
-  OLED_DrawLine(32, 32, 48, 18, OLED_WHITE);
-
-  /* 中心点 */
-  OLED_FillCircle(32, 32, 2, OLED_WHITE);
-
-  /* 分割线 */
-  OLED_DrawVLine(64, 8, 48, OLED_WHITE);
-
-  /* 电池图标 */
-  OLED_DrawRectangle(78, 12, 32, 14, OLED_WHITE);
-  OLED_FillRectangle(110, 16, 3, 6, OLED_WHITE);
-  OLED_FillRectangle(80, 14, 22, 10, OLED_WHITE);
-
-  /* 固定示例时间，与左侧指针对应，尚未接入 RTC。 */
-  OLED_DrawString(84, 31, "TIME", OLED_WHITE);
-  OLED_DrawUInt(81, 43, 10, 2, OLED_WHITE);
-  OLED_DrawChar(93, 43, ':', OLED_WHITE);
-  OLED_DrawUInt(99, 43, 8, 2, OLED_WHITE);
-
-  /* 统一刷新 */
-  OLED_Update();
-
+  WatchApp_Init();
   for (;;) {
-
-    osDelay(1000);
+    osDelay(WatchApp_Step());
   }
 
   /* USER CODE END StartDefaultTask */
