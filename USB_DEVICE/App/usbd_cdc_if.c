@@ -22,6 +22,9 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
+#include "FreeRTOS.h"
+#include "task.h"
+#include <string.h>
 
 /* USER CODE END INCLUDE */
 
@@ -280,12 +283,22 @@ uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
   uint8_t result = USBD_OK;
   /* USER CODE BEGIN 7 */
+  if (!Buf || Len == 0U || Len > sizeof UserTxBufferFS) return USBD_FAIL;
+
+  /* Task context only. USB IRQ priority 6 is masked by the RTOS critical section. */
+  taskENTER_CRITICAL();
   USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceFS.pClassData;
-  if (hcdc->TxState != 0){
-    return USBD_BUSY;
+  if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED || !hcdc) {
+    result = USBD_FAIL;
+  } else if (hcdc->TxState != 0U) {
+    result = USBD_BUSY;
+  } else {
+    /* Only reuse the existing CDC buffer after the previous transfer ends. */
+    memmove(UserTxBufferFS, Buf, Len);
+    result = USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, Len);
+    if (result == USBD_OK) result = USBD_CDC_TransmitPacket(&hUsbDeviceFS);
   }
-  USBD_CDC_SetTxBuffer(&hUsbDeviceFS, Buf, Len);
-  result = USBD_CDC_TransmitPacket(&hUsbDeviceFS);
+  taskEXIT_CRITICAL();
   /* USER CODE END 7 */
   return result;
 }

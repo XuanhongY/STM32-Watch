@@ -64,7 +64,6 @@ USBD_HandleTypeDef hUsbDeviceFS;
  */
 void MX_USB_DEVICE_Init(void) {
   /* USER CODE BEGIN USB_DEVICE_Init_PreTreatment */
-  /* USER CODE BEGIN USB_DEVICE_Init_PreTreatment */
 
   GPIO_InitTypeDef GPIO_InitStruct = {0};
 
@@ -87,8 +86,6 @@ void MX_USB_DEVICE_Init(void) {
 
   /* 恢复引脚默认状态，释放D+ */
   HAL_GPIO_DeInit(GPIOA, GPIO_PIN_12);
-
-  /* USER CODE END USB_DEVICE_Init_PreTreatment */
 
   /* USER CODE END USB_DEVICE_Init_PreTreatment */
 
