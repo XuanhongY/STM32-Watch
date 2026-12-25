@@ -1,0 +1,40 @@
+# STM32 Watch
+
+STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧显示年月日和 24 小时时间。当前设计的重点是保持走时、降低 OLED 总线流量，并在外设出错后恢复一致画面。
+
+[架构与演进](docs/ARCHITECTURE.md) · [测试与验收](docs/TESTING.md) · [协作规则](AGENTS.md)
+
+## 版本范围
+
+当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。独立主机测试工程仍在规划中。
+
+## 硬件与资源
+
+| 项目 | 当前配置 |
+|---|---|
+| MCU | Watch.ioc 选择 STM32F103C(8-B)Tx。链接脚本限定 64 KiB Flash、20 KiB SRAM |
+| OLED | 按 SH1106 页寻址，128 × 64，列偏移 2。I2C1 的 PB6 为 SCL，PB7 为 SDA。7 位地址 0x3C |
+| RTC | 依赖外部 32.768 kHz LSE。备份域 DR1 保存有效标记。断主电源保时需核实板上 VBAT |
+| 日志 | USB FS CDC，PA11 DM、PA12 DP。调试接口使用 PA13、PA14 |
+| 调度 | FreeRTOS + CMSIS-RTOS2，内核 1000 Hz，HAL 时基 TIM4 |
+
+## 构建与上板
+
+安装 CMake ≥ 3.22、Ninja 和 Arm GNU 工具链，确保 arm-none-eabi-gcc、g++ 对应的交叉编译器等程序在 PATH 中。在仓库根目录运行以下命令。
+
+~~~sh
+cmake --preset Debug
+cmake --build --preset Debug
+arm-none-eabi-size build/Debug/Watch.elf
+~~~
+
+发布构建将三处 Debug 都换成 Release。用支持 ELF 的 SWD 调试器加载对应文件。初次运行先确认屏幕地址和 LSE 实装，复位后等待启动延时。仅在首次选源、DR1 为空且计数为零时以 WatchRTC.c 的编译时间初始化。已有时钟源时保留计数，即使 DR1 标记缺失也不重写。
+
+- 看见 RTC/LSE ERROR 时，先查晶振和已有备份域时钟源。硬件故障后约 5 秒再尝试初始化，LSE 另有最多约 5 秒的分轮启动等待。
+- SET RTC TIME 表示日期超出 2000–2099 年范围，需要在应用任务中显式调用 WatchRTC_Set 校时。尚无按键校时菜单。
+- OLED 离线后每隔至少 1 秒再探测。黑屏时先看 I2C1 的 ACK 和初始化命令，再查供电、方向及列偏移。USB 未枚举时可能没有日志。
+- 正常运行时观察秒位、跨分钟的指针和跨午夜的日期。总线验收见[测试清单](docs/TESTING.md)。
+
+## 从哪里读代码
+
+从 [StartDefaultTask](Core/Src/freertos.c) 进入 [WatchApp](App/WatchApp.c)。任务保留 USB 初始化和 osDelay，WatchApp_Init 初始化日志及应用状态，WatchApp_Step 返回下一轮前应等待的 tick 数。正常帧沿 WatchRTC_Get → WatchFace_Update → OLED_UpdateArea 跟踪。图元与文字分别在 BSP/OLED/OLED_GFX.c 和 OLED_Text.c，USB 日志入口在 Components/Log/log.c。
