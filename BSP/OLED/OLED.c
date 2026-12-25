@@ -55,19 +55,56 @@ void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color)
         *pixel &= (uint8_t)~mask;
 }
 
-HAL_StatusTypeDef OLED_Update(void)
+HAL_StatusTypeDef OLED_DisplayOn(void)
 {
-    for (uint8_t page = 0; page < OLED_PAGE_NUM; ++page)
+    return OLED_WriteCmd(0xAFU);
+}
+
+HAL_StatusTypeDef OLED_DisplayOff(void)
+{
+    return OLED_WriteCmd(0xAEU);
+}
+
+HAL_StatusTypeDef OLED_SetContrast(uint8_t contrast)
+{
+    uint8_t cmd[] = {0x81U, contrast};
+    return HAL_I2C_Mem_Write(&hi2c1, OLED_ADDR, OLED_CMD,
+                             I2C_MEMADD_SIZE_8BIT, cmd, sizeof cmd, OLED_TIMEOUT);
+}
+
+HAL_StatusTypeDef OLED_SetInvert(uint8_t enable)
+{
+    return OLED_WriteCmd(enable ? 0xA7U : 0xA6U);
+}
+
+HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    if (w <= 0 || h <= 0) return HAL_OK;
+    int32_t right = (int32_t)x + w;
+    int32_t bottom = (int32_t)y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (right > (int32_t)OLED_WIDTH) right = OLED_WIDTH;
+    if (bottom > (int32_t)OLED_HEIGHT) bottom = OLED_HEIGHT;
+    if (right <= x || bottom <= y) return HAL_OK;
+
+    uint8_t last = (uint8_t)((bottom - 1) / 8);
+    for (uint8_t page = (uint8_t)(y / 8); page <= last; ++page)
     {
-        HAL_StatusTypeDef status = OLED_SetCursor(page, 0U);
+        HAL_StatusTypeDef status = OLED_SetCursor(page, (uint8_t)x);
         if (status != HAL_OK)
             return status;
 
-        status = OLED_WriteData(oled_buffer[page], OLED_WIDTH);
+        status = OLED_WriteData(&oled_buffer[page][x], (uint16_t)(right - x));
         if (status != HAL_OK)
             return status;
     }
     return HAL_OK;
+}
+
+HAL_StatusTypeDef OLED_Update(void)
+{
+    return OLED_UpdateArea(0, 0, OLED_WIDTH, OLED_HEIGHT);
 }
 
 HAL_StatusTypeDef OLED_Init(void)
@@ -105,7 +142,7 @@ HAL_StatusTypeDef OLED_Init(void)
     if (status != HAL_OK)
         return status;
 
-    return OLED_WriteCmd(0xAFU);
+    return OLED_DisplayOn();
 }
 
 void OLED_InvertArea(int16_t x, int16_t y, int16_t w, int16_t h)
