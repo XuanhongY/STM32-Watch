@@ -73,6 +73,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
     BSP/RTC/WatchRTC.c
+    Components/WatchFace/WatchFace.c
 )
 
 # Add include paths
@@ -81,6 +82,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Components/Log
     BSP/OLED
     BSP/RTC
+    Components/WatchFace
 )
 
 # Add project symbols (macros)
