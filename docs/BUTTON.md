@@ -6,7 +6,7 @@
 
 ## 2. 硬件资源分配（Phase 4）
 
-| 标签 | 引脚 | 未来 EXTI 线 | 连发 |
+| 标签 | 引脚 | IDR 位 | Phase 5 计划连发 |
 |---|---|---|---|
 | KEY_UP | PB10 | 10 | 开 |
 | KEY_DOWN | PB0 | 0 | 开 |
@@ -14,11 +14,13 @@
 
 ## 3. GPIO 电气特性
 
-接点另一端接 GND。计划用 CubeMX 设置 GPIO_Input、Pull-up 和上表标签，暂不启用 EXTI。BSP 将 RESET 转为 true、SET 转为 false，非法 ID 不访问硬件。现有 GPIO 尚未配置按键。
+每个常开按键一端接对应 GPIO，另一端接板上 GND。松开靠内部上拉保持高电平，按下接地为低电平。三键使用 GPIO_MODE_INPUT、GPIO_PULLUP，无 EXTI。首次再生成仅有 GPIO_NOPULL，未生成标签。已同步修正 [Watch.ioc](../Watch.ioc)、[main.h](../Core/Inc/main.h) 与 [gpio.c](../Core/Src/gpio.c)，已在隔离副本用 CubeMX 6.16.1 完整再生成，确认三键标签和上拉保留。RTC HAL 文件依赖完整库复制设置，见[再生成记录](TESTING.md)。
+
+在 MX_GPIO_Init 完成后调用 [BSP_Key_Read](../BSP/Key/BSP_Key.h)。签名为 `bool BSP_Key_Read(KeyId_t id)`，KEY_ID_UP、KEY_ID_DOWN、KEY_ID_OK 依次从 0 编号。每次用对应的 KEY_*_GPIO_Port 和 KEY_*_Pin 读取一次，RESET 返回 true，SET 返回 false。负数、KEY_ID_COUNT 和其他非法编号返回 false 且不访问 HAL。接口只报告瞬时电平，不能区分非法编号和松开。
 
 ## 4. 软件架构及模块职责
 
-Button 只计算事件。后续 BSP_Key 读取硬件，KeyInput 拥有三个对象并投递消息，WatchApp 消费消息。第一版仅记录日志，RTC 与 OLED 仍由 WatchApp 独占。
+Button 只计算事件。BSP_Key 只读取硬件，无初始化、消抖或日志。Phase 5 计划由 App 层 KeyInput 拥有三个对象并投递消息，WatchApp 消费消息。第一版仅记录按键日志，RTC 与 OLED 仍由 WatchApp 独占。
 
 ## 5. 模块依赖关系
 
@@ -27,6 +29,8 @@ Button 只计算事件。后续 BSP_Key 读取硬件，KeyInput 拥有三个对�
 ```mermaid
 flowchart LR
     Test[Host Test] --> Button
+    Test --> BSP_Key
+    BSP_Key --> HAL[HAL GPIO 读取接口]
     KeyInput -.-> BSP_Key
     KeyInput -.-> Button
     KeyInput -.-> FIFO
@@ -170,6 +174,10 @@ NONE=0，PRESS=1，RELEASE=2，SHORT=4，LONG=8，REPEAT=16。按下和释放各
 
 ## 17. Host Test 与 CI
 
+Phase 4 的 [BSP 测试](../tests/host/test_bsp_key.c) 编译真实 gpio.c、main.h 和 BSP_Key.c，仅 test_bsp_key 目标使用 [HAL 替身](../tests/host/mock/stm32f1xx_hal.h)。测试编号见[验收清单](TESTING.md)。Red 时占位函数返回 false 且 GPIO 尚未配置上拉，Debug 46 项中 9 项失败（001～006、008、009、011）。修正后 Debug 46/46，整理 CTest 注册后 MSVC Debug、Release 各 46/46。
+
+同工具链 ARM GCC 14.3.1 对比 67f5e16，Debug / Release 的 BSP_Key 目标文件 text 为 116 / 52 B，data、bss 均为 0。最终 ELF 保留 MX_GPIO_Init，未引用的 BSP_Key_Read 和 Button 函数被回收。全工程 Flash 分别增加 72 / 52 B，RAM 不变。
+
 宿主环境需提供 C11 编译器、CMake ≥ 3.22 和 Ninja，Windows 可在 VS x64 开发者命令行运行。不要传入 ARM 工具链。将 Debug 替换为 Release 可生成第二套独立目录。
 
 ~~~sh
@@ -187,9 +195,9 @@ arm-none-eabi-nm -S -t d build/button-Debug/layout.o
 
 当前 CI 尚未接入 Host Test。Phase 6 在现有工作流中新增宿主 Job，使用系统 GCC 分别执行两套测试，保留失败日志并传递非零退出码。原有 ARM 两套构建、静态分析和资源统计保留。Release 使用显式 CHECK，不能依赖 assert。
 
-## 18. 人工硬件验收（未执行）
+## 18. 人工硬件验收
 
-1. 配置三键接地上拉，先核对空闲高、按下低、非法编号不读 GPIO。
+1. Phase 4 按[验收清单](TESTING.md)检查寄存器、接线和实测电平。当前没有按键日志或界面响应。以下第 2～5 项待 Phase 5 接入。
 2. 三键分别短按、长按、快速连续按，核对 PRESS、SHORT/RELEASE 和 LONG 互斥。UP/DOWN 长按后每 150 ms 连发，OK 不连发。
 3. 多键同按及交错释放，确认各自独立。App 仅对有效事件打印，建议把 SHORT RELEASE 合并在同一行，带序号与采样时刻。
 4. 在 OLED 跨分钟全刷和 RTC 重试期间操作，检查表盘、走时、最大扫描间隔、队列水位及关键丢弃数。初始目标为正常场景最大扫描间隔不超过 20 ms、关键丢弃为零，需实测确认。
@@ -197,8 +205,8 @@ arm-none-eabi-nm -S -t d build/button-Debug/layout.o
 
 ## 19. 已知限制
 
-采样间隔决定边沿精度；两个采样点之间发生并结束的动作不可恢复。10 ms 是计划周期。硬件、RTOS、FIFO 尚未接入，PC 测试不证明实际采样时序。没有双击、组合键或菜单。
+采样间隔决定边沿精度。两个采样点之间发生并结束的动作不可恢复。10 ms 是计划周期。GPIO 已初始化，按键扫描任务和 FIFO 尚未接入，PC 测试不证明实物电平和采样时序。没有双击、组合键或菜单。
 
 ## 20. 后续扩展
 
-Phase 4 用 CubeMX 生成输入配置并验证 BSP，保护既有 RTC 备份域和 USB 用户代码。Phase 5 集成静态任务与队列并测量资源。Phase 6 接入 CI。后续独立审查和板测通过后再讨论页面映射、校时、EXTI 和低功耗时基恢复。
+Phase 4 板测已由开发者执行，逐项结论见[测试记录](TESTING.md)。Phase 5 集成静态任务与队列并测量资源。Phase 6 接入宿主 CI。后续独立审查和板测通过后再讨论页面映射、校时、EXTI 和低功耗时基恢复。
