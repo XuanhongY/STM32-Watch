@@ -41,6 +41,7 @@ jobs:
         run: |
           mkdir -p reports
           cmake --preset "$PRESET" 2>&1 | tee reports/configure.log
+          python3 tools/check_project_config.py "build/$PRESET/compile_commands.json"
           cmake --build --preset "$PRESET" --parallel 2 2>&1 | tee reports/build.log
 
       - name: Report linked memory usage
@@ -72,4 +73,41 @@ jobs:
             build/${{ matrix.preset }}/Watch.map
             reports/
           if-no-files-found: warn
+          retention-days: 14
+
+  host:
+    name: Host (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [Debug, Release]
+    env:
+      PRESET: ${{ matrix.preset }}
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install native tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev cmake ninja-build
+      - name: Configure and build native tests
+        run: |
+          cmake -S tests/host -B host-build -G Ninja -DCMAKE_BUILD_TYPE="$PRESET"
+          cmake --build host-build --parallel 2
+      - name: Run CTest
+        run: |
+          ctest --test-dir host-build --no-tests=error --output-on-failure --timeout 30 --output-junit results.xml
+      - name: Save test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Host-${{ matrix.preset }}
+          path: |
+            host-build/results.xml
+            host-build/Testing/Temporary/LastTest.log
+          if-no-files-found: error
           retention-days: 14
