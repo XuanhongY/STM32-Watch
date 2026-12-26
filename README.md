@@ -8,7 +8,7 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 
 ## 版本范围
 
-当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。[按键组件](docs/BUTTON.md) 已提供纯 C11 状态机、三路上拉输入及 BSP_Key 读取接口。宿主测试覆盖状态机和模拟 GPIO，尚未接入扫描任务或业务，板级记录见[测试与验收](docs/TESTING.md)。
+当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。[按键组件](docs/BUTTON.md) 已提供纯 C11 状态机、三路上拉输入及 BSP_Key 读取接口。静态 KeyScanTask 每 10 ms 采样，WatchApp 通过 FIFO 消费并尝试输出 KEY 日志，不切换页面。Phase 5 调度、栈余量及过载行为待上板验证，见[测试与验收](docs/TESTING.md)。
 
 ## 硬件与资源
 
@@ -37,11 +37,13 @@ arm-none-eabi-size build/Debug/Watch.elf
 - OLED 离线后每隔至少 1 秒再探测。黑屏时先看 I2C1 的 ACK 和初始化命令，再查供电、方向及列偏移。USB 未枚举时可能没有日志。
 - 正常运行时观察秒位、跨分钟的指针和跨午夜的日期。总线验收见[测试清单](docs/TESTING.md)。
 
+按键接线为 PB10、PB0、PA7，低有效。扩展外设前阅读 [CubeMX 再生成流程](docs/CUBEMX.md) 和 [资源审计](docs/MEMORY.md)。
+
 ## 持续集成
 
 [Firmware CI](.github/workflows/ci.yml) 在 push、拉取请求和手动运行时分别用干净的 Ubuntu 24.04 环境构建 Debug 与 Release。手动运行需要工作流已进入默认分支且操作者具有写权限。在 GitHub 打开 Actions → Firmware CI → Run workflow，选择分支后启动。徽章默认显示默认分支，请在运行详情中核对实际分支与提交。
 
-两个任务都应显示绿色。Summary 显示链接器的 Flash、RAM 用量和 GNU size 输出。容量以链接脚本为准，RAM 包含静态堆及链接预留，不能用来推断任务栈高水位。Artifacts 中的 Watch-Debug 和 Watch-Release 保留 14 天，包含 ELF、MAP 和可用的配置、编译、资源及分析报告。失败时先打开对应任务的首个失败步骤，部分产物可能尚未生成。
+四个任务都应显示绿色。Firmware 两套在编译前检查 CubeMX 配置与编译数据库。Host 两套使用原生 GCC、独立目录和 CTest，上传 Host-Debug、Host-Release 的 JUnit XML 和 LastTest.log，保留 14 天。Summary 显示链接器的 Flash、RAM 用量和 GNU size 输出。容量以链接脚本为准，RAM 包含静态堆及链接预留，不能用来推断任务栈高水位。Artifacts 中的 Watch-Debug 和 Watch-Release 保留 14 天，包含 ELF、MAP 和可用的配置、编译、资源及分析报告。失败时先打开对应任务的首个失败步骤，部分产物可能尚未生成。
 
 Linux 使用 CMake、Ninja、Python 3、gcc-arm-none-eabi、binutils-arm-none-eabi 与 libnewlib-arm-none-eabi。按上面的预设构建后，可以重跑静态分析。
 
@@ -50,10 +52,10 @@ python3 .github/scripts/analyze.py build/Debug/compile_commands.json
 python3 .github/scripts/analyze.py build/Release/compile_commands.json
 ~~~
 
-[分析脚本](.github/scripts/analyze.py) 用各预设的目标编译参数运行 GCC `-fanalyzer`，检查 App、BSP、Components 和含手写逻辑的 freertos.c、usb_device.c、usbd_cdc_if.c。第三方库参与构建，但不单独分析其源文件。缺少分析目标、编译失败或新增告警会使任务失败。现有 GCC 对 WatchApp.c 快照提交行的 `*now` 未初始化告警保留在输出中，按表达式和诊断类型限定例外。修改 RTC 状态机时应复核该例外。
+[分析脚本](.github/scripts/analyze.py) 用各预设的目标编译参数运行 GCC `-fanalyzer`，检查 App、BSP、Components 和含手写逻辑的 freertos.c、usb_device.c、usbd_cdc_if.c。第三方库参与构建，但不单独分析其源文件。缺少分析目标、编译失败或新增告警会使任务失败。分析脚本仍保留 WatchApp.c 快照提交行的历史限定例外。Phase 5 显式初始化时间快照后，本地分析未再报该告警。
 
 CI 不执行烧录、部署或硬件验收。板级测试见[测试清单](docs/TESTING.md)。
 
 ## 从哪里读代码
 
-从 [StartDefaultTask](Core/Src/freertos.c) 进入 [WatchApp](App/WatchApp.c)。任务保留 USB 初始化和 osDelay，WatchApp_Init 初始化日志及应用状态，WatchApp_Step 返回下一轮前应等待的 tick 数。正常帧沿 WatchRTC_Get → WatchFace_Update → OLED_UpdateArea 跟踪。图元与文字分别在 BSP/OLED/OLED_GFX.c 和 OLED_Text.c，USB 日志入口在 Components/Log/log.c。
+从 [StartDefaultTask](Core/Src/freertos.c) 进入 [WatchApp](App/WatchApp.c)。USB 初始化后，WatchApp_Init 初始化日志和状态并启动 [KeyInput](App/KeyInput.c)。WatchApp_Step 返回设备等待预算，WatchApp_Wait 在这段时间内收取按键事件。正常帧沿 WatchRTC_Get → WatchFace_Update → OLED_UpdateArea 跟踪。图元与文字分别在 BSP/OLED/OLED_GFX.c 和 OLED_Text.c，USB 日志入口在 Components/Log/log.c。
