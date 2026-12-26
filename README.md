@@ -8,7 +8,7 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 
 ## 版本范围
 
-当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。独立主机测试工程仍在规划中。
+当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。[按键组件](docs/BUTTON.md) 已提供纯 C11 状态机和独立 CTest，尚未接入 GPIO、任务或业务。
 
 ## 硬件与资源
 

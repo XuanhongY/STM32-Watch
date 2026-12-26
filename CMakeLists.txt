@@ -69,6 +69,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
+    Components/Button/Button.c
     Components/Log/log.c
     BSP/OLED/OLED.c
     BSP/OLED/OLED_GFX.c
@@ -81,6 +82,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App
+    Components/Button
     Components/Log
     BSP/OLED
     BSP/RTC

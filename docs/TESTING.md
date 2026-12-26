@@ -2,7 +2,11 @@
 
 [架构](ARCHITECTURE.md) · [构建命令](../README.md)
 
-以下是回归验收清单。[Firmware CI](../.github/workflows/ci.yml) 覆盖两种固件构建、资源报告和自研代码静态分析。独立主机测试工程尚未建立。临时主机模拟结果与板级验收分开记录。
+以下是回归验收清单。[Firmware CI](../.github/workflows/ci.yml) 覆盖两种固件构建、资源报告和自研代码静态分析。临时主机模拟结果与板级验收分开记录。
+
+## 按键宿主回归
+
+独立入口为 [tests/host](../tests/host/CMakeLists.txt)。在宿主 C11 编译环境分别运行 Debug、Release，命令和 BTN-001～034 输入见[按键测试记录](BUTTON.md)。每套需通过 34 项行为检查和 1 项布局检查。Release 隔离负向验证将 BTN-024 期望值改为 0x02，实际 0x06，程序退出 1。正式用例仍要求 0x06。按键测试尚未接入云端工作流，GPIO 映射、调度及板级测试待后续阶段执行。
 
 ## WatchApp 迁移回归
 
