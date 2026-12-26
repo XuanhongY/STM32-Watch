@@ -1,0 +1,75 @@
+name: Firmware CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Firmware (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [Debug, Release]
+    env:
+      PRESET: ${{ matrix.preset }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          arm-none-eabi-gcc --version
+          arm-none-eabi-g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Configure and build
+        run: |
+          mkdir -p reports
+          cmake --preset "$PRESET" 2>&1 | tee reports/configure.log
+          cmake --build --preset "$PRESET" --parallel 2 2>&1 | tee reports/build.log
+
+      - name: Report linked memory usage
+        run: |
+          test -s "build/$PRESET/Watch.map"
+          {
+            grep -E '^[[:space:]]*FLASH:' reports/build.log
+            grep -E '^[[:space:]]*RAM:' reports/build.log
+            arm-none-eabi-size "build/$PRESET/Watch.elf"
+          } | tee reports/size.txt
+          {
+            echo "### $PRESET"
+            echo '~~~text'
+            cat reports/size.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Analyze project C sources
+        run: |
+          python3 .github/scripts/analyze.py "build/$PRESET/compile_commands.json" 2>&1 | tee reports/analyzer.log
+
+      - name: Save firmware and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Watch-${{ matrix.preset }}
+          path: |
+            build/${{ matrix.preset }}/Watch.elf
+            build/${{ matrix.preset }}/Watch.map
+            reports/
+          if-no-files-found: warn
+          retention-days: 14

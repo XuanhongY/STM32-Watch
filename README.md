@@ -1,5 +1,7 @@
 # STM32 Watch
 
+[![Firmware CI](https://github.com/Zeppel11111/STM32-Watch/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeppel11111/STM32-Watch/actions/workflows/ci.yml)
+
 STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧显示年月日和 24 小时时间。当前设计的重点是保持走时、降低 OLED 总线流量，并在外设出错后恢复一致画面。
 
 [架构与演进](docs/ARCHITECTURE.md) · [测试与验收](docs/TESTING.md) · [协作规则](AGENTS.md)
@@ -34,6 +36,23 @@ arm-none-eabi-size build/Debug/Watch.elf
 - SET RTC TIME 表示日期超出 2000–2099 年范围，需要在应用任务中显式调用 WatchRTC_Set 校时。尚无按键校时菜单。
 - OLED 离线后每隔至少 1 秒再探测。黑屏时先看 I2C1 的 ACK 和初始化命令，再查供电、方向及列偏移。USB 未枚举时可能没有日志。
 - 正常运行时观察秒位、跨分钟的指针和跨午夜的日期。总线验收见[测试清单](docs/TESTING.md)。
+
+## 持续集成
+
+[Firmware CI](.github/workflows/ci.yml) 在 push、拉取请求和手动运行时分别用干净的 Ubuntu 24.04 环境构建 Debug 与 Release。手动运行需要工作流已进入默认分支且操作者具有写权限。在 GitHub 打开 Actions → Firmware CI → Run workflow，选择分支后启动。徽章默认显示默认分支，请在运行详情中核对实际分支与提交。
+
+两个任务都应显示绿色。Summary 显示链接器的 Flash、RAM 用量和 GNU size 输出。容量以链接脚本为准，RAM 包含静态堆及链接预留，不能用来推断任务栈高水位。Artifacts 中的 Watch-Debug 和 Watch-Release 保留 14 天，包含 ELF、MAP 和可用的配置、编译、资源及分析报告。失败时先打开对应任务的首个失败步骤，部分产物可能尚未生成。
+
+Linux 使用 CMake、Ninja、Python 3、gcc-arm-none-eabi、binutils-arm-none-eabi 与 libnewlib-arm-none-eabi。按上面的预设构建后，可以重跑静态分析。
+
+~~~sh
+python3 .github/scripts/analyze.py build/Debug/compile_commands.json
+python3 .github/scripts/analyze.py build/Release/compile_commands.json
+~~~
+
+[分析脚本](.github/scripts/analyze.py) 用各预设的目标编译参数运行 GCC `-fanalyzer`，检查 App、BSP、Components 和含手写逻辑的 freertos.c、usb_device.c、usbd_cdc_if.c。第三方库参与构建，但不单独分析其源文件。缺少分析目标、编译失败或新增告警会使任务失败。现有 GCC 对 WatchApp.c 快照提交行的 `*now` 未初始化告警保留在输出中，按表达式和诊断类型限定例外。修改 RTC 状态机时应复核该例外。
+
+CI 不执行烧录、部署或硬件验收。板级测试见[测试清单](docs/TESTING.md)。
 
 ## 从哪里读代码
 
