@@ -2,6 +2,8 @@
 #define TEST_GPIO_HAL_H
 
 #include <stdint.h>
+typedef enum { HAL_OK, HAL_ERROR, HAL_BUSY, HAL_TIMEOUT } HAL_StatusTypeDef;
+uint32_t HAL_GetTick(void);
 
 typedef struct {
     uint16_t idr;

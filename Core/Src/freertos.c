@@ -146,7 +146,7 @@ void StartDefaultTask(void *argument)
   /* USER CODE BEGIN StartDefaultTask */
   WatchApp_Init();
   for (;;) {
-    osDelay(WatchApp_Step());
+    WatchApp_Wait(WatchApp_Step());
   }
 
   /* USER CODE END StartDefaultTask */

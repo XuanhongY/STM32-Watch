@@ -69,6 +69,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
+    App/KeyInput.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c
