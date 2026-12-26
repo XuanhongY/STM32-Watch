@@ -71,6 +71,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/WatchApp.c
     Components/Button/Button.c
     Components/Log/log.c
+    BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
@@ -84,6 +85,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     App
     Components/Button
     Components/Log
+    BSP/Key
     BSP/OLED
     BSP/RTC
     Components/WatchFace
