@@ -56,7 +56,8 @@ flowchart TD
 - RTC 未就绪时分轮检查 LSE，HAL_BUSY 表示继续等待，达到 LSE_STARTUP_TIMEOUT 返回超时。硬件故障后至少 5 秒再初始化。运行中检查时钟源、RTCEN、LSERDY 和计数变化。TIM4 连续 3 秒观察到相同秒值即判停走，重同步不清除采样记录。故障日志按状态变化输出。
 - 超出日期范围时提示 SET RTC TIME，继续读取并允许显式 WatchRTC_Set，不因日期错误反复初始化或自动写时间。新选源且 DR1 和计数均为零才写入编译时间。保留非 LSE 时钟源并报告错误。
 - CDC_Transmit_FS 仅供任务调用。USB IRQ 优先级 6，FreeRTOS 系统调用优先级阈值 5，临界区覆盖设备状态和类句柄检查、空闲时复制到现有 UserTxBufferFS 及提交。格式化在临界区外。改变 IRQ 优先级必须重新审查。Log_GetDroppedCount 统计未提交的日志，包括互斥失败、格式化失败、离线、BUSY 和提交错误。提交成功不保证主机接收。
-- CubeMX 保留旧文件，RTC/LSE 仍归 BSP 管理。根 CMake 在 HAL 配置缺少模块开关时补编译宏，按 STM32_Drivers 已有源文件逐项补齐 RTC HAL。检测到 main.c 中冲突的 RTC 初始化或配置会中止配置。再生成后仍需核对驱动文件、USER CODE、备份域和时钟配置，不允许自动复位备份域。
+- RTC/LSE 仍归 BSP 管理。Watch.ioc 未启用 RTC 外设，避免生成第二套初始化。CubeMX 6.16.1 按需复制库时即使 DeletePrevious=false 也会清掉手动加入的 RTC 驱动。采用 ProjectManager.LibraryCopy=0 复制完整库，仓库只保留构建必需文件。再生成会额外产生未引用的库文件，提交前按路径核对。
+- 根 CMake 在 HAL 配置缺少模块开关时补编译宏，按 STM32_Drivers 已有源文件逐项补齐 RTC HAL 注册。检测到 main.c 中冲突的 RTC 初始化或配置会中止配置。再生成后核对 rtc 和 rtc_ex 四个文件、USER CODE、备份域和时钟配置，不允许自动复位备份域。
 
 ## 04 资源和扩展条件
 
