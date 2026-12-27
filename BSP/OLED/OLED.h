@@ -2,6 +2,7 @@
 #define OLED_H
 
 #include "main.h"
+#include <stdbool.h>
 
 #define OLED_ADDR           (0x3CU << 1)
 #define OLED_WIDTH          128U
@@ -28,5 +29,7 @@ HAL_StatusTypeDef OLED_SetInvert(uint8_t enable);     /* 0 正常，非零全屏
 void OLED_Clear(void);
 void OLED_Fill(void);
 void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color);
+/* Exactly OLED_WIDTH bytes in native SH1106 page order. */
+bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH]);
 
 #endif

@@ -42,6 +42,13 @@ void OLED_Fill(void)
     memset(oled_buffer, 0xFF, sizeof oled_buffer);
 }
 
+bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH])
+{
+    if (page >= OLED_PAGE_NUM || !data) return false;
+    memcpy(oled_buffer[page], data, OLED_WIDTH);
+    return true;
+}
+
 void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color)
 {
     if (x >= OLED_WIDTH || y >= OLED_HEIGHT)

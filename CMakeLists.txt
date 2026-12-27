@@ -80,6 +80,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
     App/KeyInput.c
+    App/FlashProbe.c
+    App/Pages/WatchPages.c
+    App/Pages/GalleryDemo.c
+    BSP/W25QXX/W25QXX.c
+    Components/Resource/ImageStore.c
+    Components/PageManager/PageManager.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c
@@ -94,9 +100,13 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App
+    App/Pages
+    Components/Resource
+    Components/PageManager
     Components/Button
     Components/Log
     BSP/Key
+    BSP/W25QXX
     BSP/OLED
     BSP/RTC
     Components/WatchFace
@@ -106,6 +116,20 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
+
+option(WATCH_GALLERY_DEMO "Build the debugger-armed Gallery sample installer" OFF)
+if(WATCH_GALLERY_DEMO)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(gallery_header "${CMAKE_CURRENT_BINARY_DIR}/gallery_picture.h")
+    add_custom_command(OUTPUT "${gallery_header}"
+        COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_gallery_picture.py"
+            --header "${gallery_header}"
+        DEPENDS tools/make_gallery_picture.py
+        VERBATIM)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${gallery_header}")
+    target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE WATCH_GALLERY_DEMO=1)
+endif()
 
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
