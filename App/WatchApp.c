@@ -1,10 +1,15 @@
 #include "WatchApp.h"
+#include "FlashProbe.h"
 #include "KeyInput.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "OLED_Text.h"
 #include "WatchFace.h"
 #include "WatchRTC.h"
+#include "WatchPages.h"
+#ifdef WATCH_GALLERY_DEMO
+#include "GalleryDemo.h"
+#endif
 #include "cmsis_os2.h"
 #include "log.h"
 
@@ -35,6 +40,10 @@ void WatchApp_Wait(uint32_t ticks)
             LOG("KEY", "%lu id=%u events=%u held=%u", (unsigned long)event.timestamp_ms,
                 (unsigned)event.key_id, (unsigned)event.events, (unsigned)event.pressed_mask);
         }
+        if (!app.startup && WatchPages_Event(&event)) {
+            app.screen = EMPTY;
+            return;
+        }
     }
 }
 
@@ -43,6 +52,7 @@ void WatchApp_Init(void)
     Log_Init();
     app = (WatchAppState){0};
     app.startup = 1;
+    WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
         LOG("KEY", "Scan unavailable");
@@ -70,6 +80,7 @@ static void check_oled(void)
     app.oled_wait = 0;
     app.write_failed = 0;
     app.screen = EMPTY;
+    WatchPages_DisplayReset();
 }
 
 static void read_clock(WatchDateTime *now)
@@ -98,6 +109,13 @@ static void read_clock(WatchDateTime *now)
     }
 }
 
+static void display_failed(void)
+{
+    app.screen = EMPTY;
+    if (app.write_failed) oled_offline();
+    app.write_failed = 1;
+}
+
 static void update_screen(const WatchDateTime *now)
 {
     HAL_StatusTypeDef status;
@@ -120,17 +138,19 @@ static void update_screen(const WatchDateTime *now)
         app.write_failed = 0;
     } else {
         /* 首次写失败后下一帧全刷，再失败则重新探测设备。 */
-        app.screen = EMPTY;
-        if (app.write_failed) oled_offline();
-        app.write_failed = 1;
+        display_failed();
     }
 }
 
 uint32_t WatchApp_Step(void)
 {
-    if (app.startup) {
-        app.startup = 0;
+    if (app.startup == 1) {
+        app.startup = 2;
         return 2000U;
+    }
+    if (app.startup == 2) {
+        app.startup = 0;
+        FlashProbe_Run();
     }
     static uint32_t last_monitor;
     uint32_t tick = xTaskGetTickCount();
@@ -143,8 +163,23 @@ uint32_t WatchApp_Step(void)
     WatchDateTime now = {0};
     check_oled();
     read_clock(&now);
-    if (app.oled_ready && app.clock != STARTING) update_screen(&now);
+    bool demo_active = false;
+#ifdef WATCH_GALLERY_DEMO
+    demo_active = GalleryDemo_Step(WatchPages_IsHome());
+#endif
+    if (!demo_active) WatchPages_Update();
+    if (app.oled_ready) {
+        if (WatchPages_IsHome()) {
+            if (app.clock != STARTING) update_screen(&now);
+        } else if (WatchPages_Render()) {
+            if (OLED_Update() == HAL_OK) app.write_failed = 0;
+            else {
+                display_failed();
+                WatchPages_RetryRender();
+            }
+        }
+    }
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
-    return osKernelGetTickFreq() / 10U;
+    return osKernelGetTickFreq() / (demo_active || WatchPages_HasWork() ? 100U : 10U);
 }

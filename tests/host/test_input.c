@@ -6,6 +6,9 @@
 #include "task.h"
 #include "queue.h"
 #include "log.h"
+#include "nor.h"
+#include "ImageStore.h"
+#include "W25QXX.h"
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +26,9 @@ static uint32_t tick, pause_ms;
 static KeyEvent_t fifo[32];
 static unsigned rtc_calls, face_calls, oled_calls;
 static unsigned discarded;
+static unsigned oled_frames, oled_pages, full_faces;
+static uint8_t first_page_byte;
+static char message[24];
 
 uint32_t HAL_GetTick(void) { return tick; }
 TickType_t xTaskGetTickCount(void) { return tick; }
@@ -119,6 +125,8 @@ static void trace(unsigned n, unsigned mask)
 }
 
 void Log_Init(void) {}
+static unsigned flash_probes;
+void FlashProbe_Run(void) { ++flash_probes; }
 void Log_Printf(const char *tag, const char *fmt, ...)
 {
     (void)fmt;
@@ -129,10 +137,21 @@ void Log_Printf(const char *tag, const char *fmt, ...)
     if (!strcmp(tag, "KEY")) ++logs;
 }
 HAL_StatusTypeDef OLED_Init(void) { ++oled_calls; return test == 16 ? HAL_ERROR : HAL_OK; }
-HAL_StatusTypeDef OLED_Update(void) { return HAL_OK; }
+HAL_StatusTypeDef OLED_Update(void) { ++oled_frames; return HAL_OK; }
 void OLED_Clear(void) {}
 void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
-{ (void)x; (void)y; (void)s; (void)c; }
+{
+    (void)x;
+    (void)c;
+    if (y == 27 && strlen(s) < sizeof message) memcpy(message, s, strlen(s) + 1U);
+}
+bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH])
+{
+    CHECK(page < OLED_PAGE_NUM);
+    if (page == 0) first_page_byte = data[0];
+    ++oled_pages;
+    return true;
+}
 HAL_StatusTypeDef WatchRTC_Init(void)
 {
     ++rtc_calls;
@@ -152,9 +171,48 @@ HAL_StatusTypeDef WatchFace_Update(const WatchDateTime *now, const WatchDateTime
         tick += 120;
         return ++face_calls == 1 ? HAL_ERROR : HAL_OK;
     }
-    CHECK((prev == NULL) == (face_calls == 0));
+    if (test <= 20) CHECK((prev == NULL) == (face_calls == 0));
+    if (!prev) ++full_faces;
     ++face_calls;
     return HAL_OK;
+}
+
+static void queue_key(uint8_t id, uint16_t bits, uint8_t held)
+{
+    CHECK(count < 32);
+    fifo[(head + count++) % 32] = (KeyEvent_t){tick, bits, id, held};
+}
+
+static void key(uint8_t id, uint16_t bits)
+{
+    ++tick;
+    queue_key(id, bits, 0);
+    WatchApp_Wait(10);
+}
+
+static void save_picture(uint16_t id, uint8_t byte)
+{
+    static uint8_t pixels[IMAGE_BYTES];
+    memset(pixels, byte, sizeof pixels);
+    CHECK(W25QXX_Init() == W25QXX_OK);
+    CHECK(ImageStore_Save(id, pixels) == IMAGE_PENDING);
+    for (unsigned i = 0; i < 200; ++i) {
+        tick += 10;
+        ImageResult result = ImageStore_Poll();
+        if (result == IMAGE_OK) return;
+        CHECK(result == IMAGE_PENDING);
+    }
+    CHECK(false);
+}
+
+static void gallery_steps(unsigned n)
+{
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned before = nor_headers;
+        tick += 10;
+        WatchApp_Step();
+        CHECK(nor_headers - before <= 8);
+    }
 }
 
 int main(int argc, char **argv)
@@ -224,11 +282,13 @@ int main(int argc, char **argv)
         tick = UINT32_MAX - 200;
         WatchApp_Init();
         CHECK(WatchApp_Step() == 2000 && rtc_calls == 0);
+        CHECK(flash_probes == 0);
         CHECK(WatchApp_Step() == 100 && rtc_calls == 1);
         tick += 4999;
         CHECK(WatchApp_Step() == 100 && rtc_calls == 1);
         ++tick;
         CHECK(WatchApp_Step() == 100 && rtc_calls == 2 && face_calls == 1);
+        CHECK(flash_probes == 1);
         break;
     case 12:
         tick = UINT32_MAX - 50;
@@ -289,6 +349,65 @@ int main(int argc, char **argv)
         CHECK(count == 4 && fifo[2].events == BUTTON_EVENT_REPEAT);
         CHECK(fifo[3].timestamp_ms == 1980);
         break;
+    case 21:
+    case 22:
+    case 23:
+    case 24:
+    case 25: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        if (test == 22 || test == 23) {
+            save_picture(0, 0x51);
+            save_picture(7, 0x72);
+            if (test == 23) nor_bytes[256] ^= 1U;
+        }
+        if (test == 24) nor_present = false;
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        CHECK(face_calls == 1 && full_faces == 1);
+        if (test == 25) {
+            queue_key(KEY_ID_OK, tap, (1U << KEY_ID_DOWN));
+            queue_key(KEY_ID_OK, tap, (1U << KEY_ID_DOWN));
+            WatchApp_Wait(10); /* switch once, same timestamp cannot enter Gallery */
+            ++tick;
+            queue_key(KEY_ID_DOWN, tap, 0); /* started on the old page */
+            WatchApp_Wait(10);
+        } else key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(oled_frames == 1 && face_calls == 1);
+        if (test != 21) {
+            key(KEY_ID_OK, tap);
+            gallery_steps(140);
+            if (test == 22) {
+                CHECK(oled_pages == 8 && first_page_byte == 0x51 && oled_frames == 3);
+                key(KEY_ID_DOWN, tap);
+                gallery_steps(10);
+                CHECK(oled_pages == 16 && first_page_byte == 0x72);
+                key(KEY_ID_UP, tap);
+                gallery_steps(10);
+                CHECK(oled_pages == 24 && first_page_byte == 0x51);
+            } else if (test == 23) {
+                CHECK(!strcmp(message, "Image CRC error") && oled_frames == 3);
+                key(KEY_ID_DOWN, tap);
+                gallery_steps(10);
+                CHECK(first_page_byte == 0x72 && oled_frames == 4);
+            } else if (test == 24) {
+                CHECK(!strcmp(message, "Flash offline") && !oled_pages);
+            } else {
+                CHECK(!strcmp(message, "No pictures") && !oled_pages);
+            }
+            key(KEY_ID_OK, BUTTON_EVENT_LONG);
+            key(KEY_ID_OK, BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(face_calls == 1);
+        }
+        key(KEY_ID_OK, BUTTON_EVENT_LONG);
+        key(KEY_ID_OK, BUTTON_EVENT_RELEASE);
+        WatchApp_Step();
+        CHECK(face_calls == 2 && full_faces == 2);
+        break;
+    }
     default: return 1;
     }
     return 0;

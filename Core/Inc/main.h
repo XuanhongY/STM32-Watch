@@ -63,6 +63,8 @@ void Error_Handler(void);
 #define KEY_DOWN_GPIO_Port GPIOB
 #define KEY_UP_Pin GPIO_PIN_10
 #define KEY_UP_GPIO_Port GPIOB
+#define FLASH_CS_Pin GPIO_PIN_12
+#define FLASH_CS_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 

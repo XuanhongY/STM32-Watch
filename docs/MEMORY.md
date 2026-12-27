@@ -1,5 +1,30 @@
 # STM32F103C8T6 资源基线
 
+## 当前固件预设
+
+以下均为本地 ARM GCC 14.3.1 干净构建结果，单位 B。默认 Debug 使用 -Og -g3，DebugFull 使用 -O0 -g3，Release 使用 -Os -g0。实际编译数据库与 Ninja 命令均已核对，C 与 ASM 各只有一个优化等级。两种调试配置定义 DEBUG，Release 仅 ASM 沿用 NDEBUG。FreeRTOS configASSERT 未改。DebugFull 仍受原链接脚本限制，CI 保持 Debug 和 Release 两套。
+
+|阶段与预设|Flash|SRAM|.text|.rodata|.data|.bss|
+|---|---:|---:|---:|---:|---:|---:|
+|v0.3.0 Debug|61952|18160|60124|1064|484|16136|
+|v0.3.0 Release|32544|18160|30756|1016|484|16132|
+|调整后 Debug|38256|18168|36428|1064|484|16140|
+|调整后 DebugFull|61952|18160|60124|1064|484|16136|
+|调整后 Release|32544|18160|30756|1016|484|16132|
+|SPI2 Debug|38664|18256|36836|1064|484|16228|
+|SPI2 DebugFull|62528|18248|60700|1064|484|16224|
+|SPI2 Release|32956|18248|31168|1016|484|16220|
+
+仅恢复 SPI2 及片选初始化后，三套固件分别增加 408、576、412 B Flash，SRAM 均增加 88 B。Debug 剩余 26872 B Flash 和 2224 B 静态 SRAM，DebugFull 仅余 3008 B Flash。以上未包含外置 Flash 收发或缓存。
+
+[main CI 52057086423](https://github.com/Zeppel11111/STM32-Watch/actions/runs/52057086423) 对 v0.3.0 的旧 Debug、Release 分别使用 63552、34364 B Flash，均占 18160 B SRAM。工具链版本、预编译库和链接布局可能影响差异，尚未逐对象归因。不能据此推断新预设的云端数字。
+
+GCC -fstack-usage 对 Debug / DebugFull / Release 给出的单函数帧分别为 scan_task 40 / 64 / 64 B、WatchApp_Step 24 / 24 / 40 B、Log_Printf 28 / 44 / 44 B。内联和调用链会改变总深度，须按下文方法实测。优化可能使单步跳行、局部变量不可见。板测要复核断点、RTC 复位、OLED 局刷、USB 断连、按键长按及扫描间隔。
+
+## 历史数据 · v0.3.0
+
+下列状态 A、B、符号排名和实验均使用调整前的预设名称。原 Debug 对应现在的 DebugFull。
+
 ## 状态 A · Button Phase 5，PA7，无 SPI2
 
 本地 ARM GCC 14.3.1，根预设干净构建。下表单位均为 B，容量来自 STM32F103XX_FLASH.ld。数字是链接结果，不能推算运行时最小可用堆或栈。
@@ -74,7 +99,7 @@ mem.0 归属 USB_DEVICE/Target/usbd_conf.c。CDC 两个 1024 B 缓冲分别用�
 
 ## 复核
 
-对 Debug、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。
+对 Debug、DebugFull、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。
 
 ~~~sh
 cmake --preset Debug
