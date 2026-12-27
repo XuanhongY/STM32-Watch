@@ -18,6 +18,13 @@
             }
         },
         {
+            "name": "DebugFull",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "DebugFull"
+            }
+        },
+        {
             "name": "Release",
             "inherits": "default",
             "cacheVariables": {
@@ -29,6 +36,10 @@
         {
             "name": "Debug",
             "configurePreset": "Debug"
+        },
+        {
+            "name": "DebugFull",
+            "configurePreset": "DebugFull"
         },
         {
             "name": "Release",

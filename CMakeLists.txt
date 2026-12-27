@@ -31,6 +31,15 @@ message("Build type: " ${CMAKE_BUILD_TYPE})
 # Enable CMake support for ASM and C languages
 enable_language(C ASM)
 
+# Apply after toolchain initialization so CubeMX regeneration cannot undo
+# the project policy. Replace per-config flags instead of appending -O levels.
+foreach(lang IN ITEMS C CXX ASM)
+    set(CMAKE_${lang}_FLAGS_DEBUG "-Og -g3")
+    set(CMAKE_${lang}_FLAGS_DEBUGFULL "-O0 -g3")
+endforeach()
+# Preserve the existing Release assembler macro without CMake's default -O3.
+set(CMAKE_ASM_FLAGS_RELEASE "-Os -g0 -DNDEBUG")
+
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
     Components/Log/log.h
@@ -38,6 +47,7 @@ add_executable(${CMAKE_PROJECT_NAME}
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
+target_compile_definitions(stm32cubemx INTERFACE $<$<CONFIG:DebugFull>:DEBUG>)
 
 # WatchRTC owns the backup domain. CubeMX may regenerate hal_conf without RTC.
 file(STRINGS Core/Inc/stm32f1xx_hal_conf.h rtc_enabled

@@ -30,7 +30,9 @@ cmake --build --preset Debug
 arm-none-eabi-size build/Debug/Watch.elf
 ~~~
 
-发布构建将三处 Debug 都换成 Release。用支持 ELF 的 SWD 调试器加载对应文件。初次运行先确认屏幕地址和 LSE 实装，复位后等待启动延时。仅在首次选源、DR1 为空且计数为零时以 WatchRTC.c 的编译时间初始化。已有时钟源时保留计数，即使 DR1 标记缺失也不重写。
+默认开发使用 Debug（-Og -g3）。需要逐行跟踪或局部变量被优化时，把命令中的 Debug 全部换成 DebugFull（-O0 -g3）。发布使用 Release（-Os -g0）。在 VS Code 的 CMake Tools 选择同名配置和构建预设，核对调试器加载 build/<预设>/Watch.elf。现有 IntelliSense 路径仍指向 build/Debug/compile_commands.json。DebugFull 仅供本地诊断，链接超限必须如实处理。CI 继续运行固件 Debug、Release，宿主工程独立配置。
+
+用支持 ELF 的 SWD 调试器加载对应文件。初次运行先确认屏幕地址和 LSE 实装，复位后等待启动延时。仅在首次选源、DR1 为空且计数为零时以 WatchRTC.c 的编译时间初始化。已有时钟源时保留计数，即使 DR1 标记缺失也不重写。
 
 - 看见 RTC/LSE ERROR 时，先查晶振和已有备份域时钟源。硬件故障后约 5 秒再尝试初始化，LSE 另有最多约 5 秒的分轮启动等待。
 - SET RTC TIME 表示日期超出 2000–2099 年范围，需要在应用任务中显式调用 WatchRTC_Set 校时。尚无按键校时菜单。
