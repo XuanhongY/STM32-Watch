@@ -18,6 +18,7 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 | OLED | 按 SH1106 页寻址，128 × 64，列偏移 2。I2C1 的 PB6 为 SCL，PB7 为 SDA。7 位地址 0x3C |
 | RTC | 依赖外部 32.768 kHz LSE。备份域 DR1 保存有效标记。断主电源保时需核实板上 VBAT |
 | 日志 | USB FS CDC，PA11 DM、PA12 DP。调试接口使用 PA13、PA14 |
+| SPI2 | PB12 FLASH_CS 初始化时预置高，PB13 SCK、PB14 MISO、PB15 MOSI。主机全双工、Mode 0、8 位、MSB、软件 NSS，36 MHz 八分频。仅初始化，未实现外置 Flash 访问 |
 | 调度 | FreeRTOS + CMSIS-RTOS2，内核 1000 Hz，HAL 时基 TIM4 |
 
 ## 构建与上板

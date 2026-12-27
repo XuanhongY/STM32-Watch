@@ -76,4 +76,4 @@ flowchart TD
 
 ## 配置和资源边界
 
-按键基线使用 PB10、PB0、PA7。SPI2 仅在隔离副本验证。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。
+按键基线使用 PB10、PB0、PA7。在 feature/flash 上，GPIO 初始化预置 PB12 高电平，I2C1 初始化后调用 MX_SPI2_Init。当前无 SPI 业务调用、DMA、中断或新增任务。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。

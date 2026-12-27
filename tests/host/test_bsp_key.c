@@ -11,6 +11,12 @@ GPIO_TypeDef port_a, port_b;
 static GPIO_TypeDef *last_port;
 static uint16_t last_pin;
 static unsigned reads;
+static int cs_high;
+
+void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState value)
+{
+    cs_high = port == GPIOB && port->clock && pin == GPIO_PIN_12 && value == GPIO_PIN_SET;
+}
 
 void HAL_GPIO_Init(GPIO_TypeDef *port, GPIO_InitTypeDef *init)
 {
@@ -77,6 +83,7 @@ int main(int argc, char **argv)
         break;
     case 11:
         MX_GPIO_Init();
+        CHECK(cs_high);
         CHECK(port_a.inputs == GPIO_PIN_7);
         CHECK(port_b.inputs == (GPIO_PIN_0 | GPIO_PIN_10));
         break;
