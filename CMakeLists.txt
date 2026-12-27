@@ -33,11 +33,32 @@ enable_language(C ASM)
 
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
-    Components/Log/log.c
-    Components/Log/log.h)
+    Components/Log/log.h
+    BSP/OLED/OLED.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
+
+# WatchRTC owns the backup domain. CubeMX may regenerate hal_conf without RTC.
+file(STRINGS Core/Inc/stm32f1xx_hal_conf.h rtc_enabled
+    REGEX "^[ \t]*#define[ \t]+HAL_RTC_MODULE_ENABLED")
+if(NOT rtc_enabled)
+    target_compile_definitions(stm32cubemx INTERFACE HAL_RTC_MODULE_ENABLED)
+endif()
+get_target_property(driver_sources STM32_Drivers SOURCES)
+foreach(driver IN ITEMS stm32f1xx_hal_rtc.c stm32f1xx_hal_rtc_ex.c)
+    set(matches "${driver_sources}")
+    list(FILTER matches INCLUDE REGEX "(^|/)${driver}$")
+    if(NOT matches)
+        target_sources(${CMAKE_PROJECT_NAME} PRIVATE Drivers/STM32F1xx_HAL_Driver/Src/${driver})
+    endif()
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    Core/Inc/stm32f1xx_hal_conf.h Core/Src/main.c)
+file(STRINGS Core/Src/main.c rtc_setup REGEX "MX_RTC_Init|RCC_PERIPHCLK_RTC|HAL_RTC_Set(Time|Date)")
+if(rtc_setup)
+    message(FATAL_ERROR "Generated RTC setup conflicts with WatchRTC backup domain ownership")
+endif()
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -47,13 +68,28 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
+    App/WatchApp.c
+    App/KeyInput.c
+    Components/Button/Button.c
     Components/Log/log.c
+    BSP/Key/BSP_Key.c
+    BSP/OLED/OLED.c
+    BSP/OLED/OLED_GFX.c
+    BSP/OLED/OLED_Text.c
+    BSP/RTC/WatchRTC.c
+    Components/WatchFace/WatchFace.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
+    App
+    Components/Button
     Components/Log
+    BSP/Key
+    BSP/OLED
+    BSP/RTC
+    Components/WatchFace
 )
 
 # Add project symbols (macros)

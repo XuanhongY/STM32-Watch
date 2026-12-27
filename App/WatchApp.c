@@ -1,0 +1,150 @@
+#include "WatchApp.h"
+#include "KeyInput.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "OLED_Text.h"
+#include "WatchFace.h"
+#include "WatchRTC.h"
+#include "cmsis_os2.h"
+#include "log.h"
+
+typedef enum { STARTING, CLOCK_OK, CLOCK_FAULT, NEED_TIME } ClockState;
+typedef enum { EMPTY, FACE, RTC_ERROR, TIME_ERROR } Screen;
+
+typedef struct {
+    WatchDateTime displayed;
+    ClockState clock;
+    Screen screen;
+    uint32_t rtc_failed_at, oled_failed_at;
+    uint8_t startup, rtc_ready, rtc_wait, oled_ready, oled_wait, write_failed;
+} WatchAppState;
+
+static WatchAppState app;
+
+void WatchApp_Wait(uint32_t ticks)
+{
+    uint32_t start = xTaskGetTickCount();
+    KeyEvent_t event;
+    /* Every wake uses the original budget, including during USB startup. */
+    for (;;) {
+        uint32_t elapsed = xTaskGetTickCount() - start;
+        if (elapsed >= ticks || !KeyInput_Receive(&event, ticks - elapsed)) return;
+        if (!event.events) {
+            LOG("KEY", "SYNC held=%u", (unsigned)event.pressed_mask);
+        } else {
+            LOG("KEY", "%lu id=%u events=%u held=%u", (unsigned long)event.timestamp_ms,
+                (unsigned)event.key_id, (unsigned)event.events, (unsigned)event.pressed_mask);
+        }
+    }
+}
+
+void WatchApp_Init(void)
+{
+    Log_Init();
+    app = (WatchAppState){0};
+    app.startup = 1;
+    if (!KeyInput_Start()) {
+        key_diag.start_failed = 1;
+        LOG("KEY", "Scan unavailable");
+    }
+}
+
+static void oled_offline(void)
+{
+    if (!app.oled_wait) LOG("OLED", "Offline");
+    app.oled_ready = 0;
+    app.oled_wait = 1;
+    app.oled_failed_at = HAL_GetTick();
+    app.screen = EMPTY;
+}
+
+static void check_oled(void)
+{
+    if (app.oled_ready) return;
+    if (app.oled_wait && HAL_GetTick() - app.oled_failed_at < 1000U) return;
+    if (OLED_Init() != HAL_OK) {
+        oled_offline();
+        return;
+    }
+    app.oled_ready = 1;
+    app.oled_wait = 0;
+    app.write_failed = 0;
+    app.screen = EMPTY;
+}
+
+static void read_clock(WatchDateTime *now)
+{
+    HAL_StatusTypeDef status = HAL_OK;
+    if (!app.rtc_ready) {
+        if (app.rtc_wait && HAL_GetTick() - app.rtc_failed_at < 5000U) return;
+        app.rtc_wait = 0;
+        status = WatchRTC_Init();
+        if (status == HAL_BUSY) return;
+        app.rtc_ready = status == HAL_OK;
+    }
+    if (app.rtc_ready) status = WatchRTC_Get(now);
+    if (status == HAL_OK) {
+        app.clock = CLOCK_OK;
+    } else if (app.rtc_ready && WatchRTC_TimeInvalid()) {
+        /* 保持读写能力，等待显式校时，不能重置计数器。 */
+        if (app.clock != NEED_TIME) LOG("RTC", "Time out of range");
+        app.clock = NEED_TIME;
+    } else {
+        if (app.clock != CLOCK_FAULT) LOG("RTC", "RTC/LSE error %d", (int)status);
+        app.clock = CLOCK_FAULT;
+        app.rtc_ready = 0;
+        app.rtc_wait = 1;
+        app.rtc_failed_at = HAL_GetTick();
+    }
+}
+
+static void update_screen(const WatchDateTime *now)
+{
+    HAL_StatusTypeDef status;
+    Screen target;
+    if (app.clock == CLOCK_OK) {
+        target = FACE;
+        status = WatchFace_Update(now, app.screen == FACE ? &app.displayed : NULL);
+    } else {
+        target = app.clock == NEED_TIME ? TIME_ERROR : RTC_ERROR;
+        if (app.screen == target) return;
+        OLED_Clear();
+        OLED_DrawString(25, 28, target == TIME_ERROR ? "SET RTC TIME" : "RTC/LSE ERROR",
+                        OLED_WHITE);
+        status = OLED_Update();
+    }
+
+    if (status == HAL_OK) {
+        if (target == FACE) app.displayed = *now;
+        app.screen = target;
+        app.write_failed = 0;
+    } else {
+        /* 首次写失败后下一帧全刷，再失败则重新探测设备。 */
+        app.screen = EMPTY;
+        if (app.write_failed) oled_offline();
+        app.write_failed = 1;
+    }
+}
+
+uint32_t WatchApp_Step(void)
+{
+    if (app.startup) {
+        app.startup = 0;
+        return 2000U;
+    }
+    static uint32_t last_monitor;
+    uint32_t tick = xTaskGetTickCount();
+    if (tick - last_monitor >= 1000U) {
+        last_monitor = tick;
+        key_diag.app_stack_min_words = uxTaskGetStackHighWaterMark(NULL);
+        key_diag.heap_free_bytes = xPortGetFreeHeapSize();
+        key_diag.heap_min_bytes = xPortGetMinimumEverFreeHeapSize();
+    }
+    WatchDateTime now = {0};
+    check_oled();
+    read_clock(&now);
+    if (app.oled_ready && app.clock != STARTING) update_screen(&now);
+    uint32_t busy = xTaskGetTickCount() - tick;
+    if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
+    return osKernelGetTickFreq() / 10U;
+}

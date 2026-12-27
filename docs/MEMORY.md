@@ -1,0 +1,85 @@
+# STM32F103C8T6 资源基线
+
+## 状态 A · Button Phase 5，PA7，无 SPI2
+
+本地 ARM GCC 14.3.1，根预设干净构建。下表单位均为 B，容量来自 STM32F103XX_FLASH.ld。数字是链接结果，不能推算运行时最小可用堆或栈。
+
+|项目|Debug|Release|
+|---|---:|---:|
+|Flash 已用 / 65536|61952 (94.53%)|32544 (49.66%)|
+|Flash 剩余|3584|32992|
+|SRAM 已用 / 20480|18160|18160|
+|SRAM 剩余|2320|2320|
+|.isr_vector|268|268|
+|.text|60124|30756|
+|.rodata|1064|1016|
+|.init_array + .fini_array|8|8|
+|.data，Flash 初值和 RAM 运行副本|484|484|
+|.bss|16136|16132|
+|._user_heap_stack|1536|1540|
+
+用 objdump 的 LMA 核对 Flash 末端，向量表后有 4 B 对齐。RAM 在 .data 后有 4 B 对齐，链接脚本预留 C 堆 512、MSP 1024，Release 预留段还含 4 B 对齐。GNU size 汇总的 bss 包括预留段，不能直接当作 .bss。MSP 从 0x20005000 向下增长，链接预留不强制限制峰值。相比同工具链 Phase 4，Debug 增加 2596 Flash / 1328 RAM，Release 增加 1404 / 1336。
+
+## 为什么 Debug 更大
+
+编译数据库和 Ninja 链接命令使用 Cortex-M3、-ffunction-sections、-fdata-sections、nano.specs、--gc-sections。Debug 为 -O0 -g3，Release 为 -Os -g0。调试信息不烧入 Flash。回收未引用段仍会保留被调用函数中的展开代码。两者 .text 相差 29368 B，尤其是 USB 寄存器操作。优化还会内联并改变符号归属，不能逐一把函数差额累加成优化收益。
+
+MAP 中按输入对象路径统计从 .text 到 .data 的匹配项，Debug / Release 分别为 Drivers 26549 / 11325、FreeRTOS 12766 / 7853、USB 8815 / 4121、BSP/OLED 3281 / 1835、App 2208 / 1377、BSP/RTC 1858 / 1160、Components 1727 / 987、Core 1354 / 900、其余 3057 / 2983。此口径含初始化镜像，排除向量表及未归属填充。
+
+隔离副本只替换 Debug 的 -O0 为 -Og，保留 -g3，实链 38256 / 18168，Flash 减少 23696，RAM 增加 8。可作为独立调试预设候选，仍需检查单步、变量可见性、扫描时序及栈峰值。正式预设未变。
+
+## 最大符号
+
+按 ELF 的 VMA 和 nm -S --size-sort，按地址合并别名，排除无大小标号。RAM 两套前 20 相同。Flash 仅列常驻 Flash 的符号，.data 初值已计入总量。局部符号数字后缀可能随编译器变化。
+
+|#|RAM Debug / Release|Flash Debug|Flash Release|
+|---:|---|---|---|
+|1|`ucHeap` 5120|`USB_EPStartXfer` 5986|`HAL_PCD_IRQHandler` 2484|
+|2|`pxReadyTasksLists` 1120|`HAL_PCD_EP_DB_Transmit` 2036|`USB_EPStartXfer` 1122|
+|3|`UserTxBufferFS` 1024|`PCD_EP_ISR_Handler` 1950|`HAL_RCC_OscConfig` 824|
+|4|`UserRxBufferFS` 1024|`USB_ActivateEndpoint` 1918|`USB_ActivateEndpoint` 704|
+|5|`Timer_Stack.0` 1024|`HAL_RCC_OscConfig` 1284|`USBD_StdDevReq` 656|
+|6|`oled_buffer` 1024|`USB_DeactivateEndpoint` 984|`_printf_i` 588|
+|7|`scan_stack` 768|`HAL_GPIO_Init` 776|`prvTimerTask` 496|
+|8|`hpcd_USB_FS` 728|`USBD_GetDescriptor` 718|`_svfprintf_r` 496|
+|9|`hUsbDeviceFS` 708|`USBD_StdEPReq` 710|`font` 475|
+|10|`mem.0` 544|`HAL_I2C_Init` 648|`HAL_GPIO_Init` 424|
+|11|`USBD_StrDesc` 512|`HAL_PCD_IRQHandler` 608|`USB_DeactivateEndpoint` 422|
+|12|`Idle_Stack.2` 512|`HAL_I2C_IsDeviceReady` 604|`WatchRTC_Init` 420|
+|13|`__sf` 312|`_printf_i` 588|`WatchApp_Step` 420|
+|14|`storage` 256|`xQueueSemaphoreTake` 544|`xQueueSemaphoreTake` 384|
+|15|`ucStaticTimerQueueStorage.1` 160|`HAL_PCD_EP_DB_Receive` 538|`xQueueGenericSend` 356|
+|16|`log_buffer` 128|`xQueueGenericSend` 516|`scan_task` 352|
+|17|`Timer_TCB.1` 92|`HAL_I2C_Mem_Write` 500|`HAL_I2C_IsDeviceReady` 344|
+|18|`scan_tcb` 92|`_svfprintf_r` 496|`HAL_I2C_Init` 336|
+|19|`Idle_TCB.3` 92|`HAL_PCD_Init` 492|`xQueueReceive` 318|
+|20|`hi2c1` 84|`HAL_TIM_IRQHandler` 480|`HAL_RCC_ClockConfig` 312|
+
+mem.0 归属 USB_DEVICE/Target/usbd_conf.c。CDC 两个 1024 B 缓冲分别用于接收和异步发送，128 B 日志格式化区会复制至 TX，传输期间不能复用在途数据。OLED 1024 B 单显存、只读 ASCII 字库 475 B。日志引入 newlib-nano 的 snprintf / vsnprintf 和整数格式化，ELF 可见 _malloc_r，未见浮点 printf 实现。符号存在不证明某条路径实际分配内存。
+
+## FreeRTOS 与实测方法
+
+- heap_4 的 ucHeap 已包含在 .bss。defaultTask 请求 512 个 32 位元素即 2048 B 和动态 TCB，还涉及分配头及对齐。不能把 5120 减去栈大小当实际剩余。Idle 和 Timer 的静态栈分别为 512、1024。
+- KeyScanTask 静态栈 192 个元素即 768 B，TCB 92，FIFO 控制块 80，数据 32 × 8 = 256，三个按键共 48，队列句柄 4，key_diag 76。其他状态、对齐和符号见 [Button 资源表](BUTTON.md)。56 个优先级的就绪链表占 1120 B，调整会影响 CMSIS 兼容性。
+- Debug 启动至少 5 秒，正常操作、三键连发、跨分刷新、USB BUSY、OLED 失联及 RTC 重试各记录负载和时长，正常与故障压力各至少 10 分钟。暂停后看 key_diag.heap_free_bytes、heap_min_bytes，分别来自 xPortGetFreeHeapSize 和 xPortGetMinimumEverFreeHeapSize。用 key_diag.key_stack_min_words 和 key_diag.app_stack_min_words 各乘 4 得历史最低剩余字节，来自 uxTaskGetStackHighWaterMark。首次采样前的 0 无效。
+- 同时记录 key_diag.queue_high_watermark、critical_dropped、repeat_dropped、max_scan_interval_ms、scan_deadline_miss、max_device_step_ms。详见 [H5 用例](TESTING.md)。调试器暂停会扰动时序，字段各自单写，整组并非原子快照。MSP 峰值需独立跟踪。上述运行时值均待板测。
+
+## 状态 B 和预算
+
+隔离再生成的 SPI2 初始化实链 Debug 62528 / 18248，Release 32956 / 18248。相对 A 增量分别为 576 / 88 和 412 / 88。仅含外设初始化，未实现 Flash 通信。B 剩余 Debug Flash 3008，Release 32580，静态 SRAM 2232。
+
+- P0 保留真实容量与链接检查。未发现可直接删除的闲置大对象或已证实多余的 HAL 模块。若 Debug 超限、堆栈接近耗尽或关键事件丢失，先定位再扩展。不得挪用 MSP 或凭静态结果削减 5120 B 堆。
+- P1 建议只读识别阶段新增静态 RAM 不超过 64 B、Debug Flash 目标 2 KiB，实际以引入 HAL 收发后的 MAP 为准。先测堆栈和 CDC 最大报文长度。缩减两个 1024 B 缓冲到 512 B 理论释放 1024 B，但会改变协议容量，须验证分包、断连、重枚举和在途数据。先审计日志格式化调用，再评估精简收益。
+- P2 建议 PageManager 控制状态 128 B，后续设置一个互斥使用的 256 B 工作区，供 32 B 字模、128 B OLED 页或 256 B Flash 页分时使用。小游戏场景可试算 512 B 共用区替代该 256 B 区，退出后归还，禁止 DMA 在途切换。按 64 + 128 + 512 试算 B 还余 1528 B，未含代码引入的新静态对象、对齐和栈峰值。只读表用 const 并核对 .rodata。按需流式绘制到已有 OLED 接口，不复制全屏或整扇区。
+
+## 复核
+
+对 Debug、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。
+
+~~~sh
+cmake --preset Debug
+cmake --build --preset Debug --clean-first --verbose
+arm-none-eabi-size -A build/Debug/Watch.elf
+arm-none-eabi-objdump -h build/Debug/Watch.elf
+arm-none-eabi-nm -S --size-sort build/Debug/Watch.elf
+~~~

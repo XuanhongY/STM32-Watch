@@ -3,7 +3,6 @@
 #if LOG_ENABLE
 
 #include "main.h"
-#include "usb_device.h"
 #include "usbd_cdc_if.h"
 
 #include "FreeRTOS.h"
@@ -12,7 +11,22 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-extern USBD_HandleTypeDef hUsbDeviceFS;
+static uint32_t dropped;
+
+static void count_drop(void)
+{
+    taskENTER_CRITICAL();
+    ++dropped;
+    taskEXIT_CRITICAL();
+}
+
+uint32_t Log_GetDroppedCount(void)
+{
+    taskENTER_CRITICAL();
+    uint32_t value = dropped;
+    taskEXIT_CRITICAL();
+    return value;
+}
 
 /* 日志发送缓冲区 */
 static uint8_t log_buffer[LOG_MAX_LEN];
@@ -39,12 +53,14 @@ void Log_Printf(const char *tag, const char *fmt, ...)
 {
     if (log_mutex == NULL || tag == NULL || fmt == NULL)
     {
+        count_drop();
         return;
     }
 
     /* 获取互斥锁，失败直接放弃本次日志 */
     if (xSemaphoreTake(log_mutex, 0) != pdTRUE)
     {
+        count_drop();
         return;
     }
 
@@ -97,13 +113,12 @@ void Log_Printf(const char *tag, const char *fmt, ...)
     log_buffer[len] = '\0';
 
     /* USB发送 */
-    if (hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED)
-    {
-        CDC_Transmit_FS(log_buffer, (uint16_t)len);
-    }
+    if (CDC_Transmit_FS(log_buffer, (uint16_t)len) == USBD_OK)
+        goto done;
 
 exit:
-
+    count_drop();
+done:
     xSemaphoreGive(log_mutex);
 }
 
