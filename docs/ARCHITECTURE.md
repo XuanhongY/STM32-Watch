@@ -17,6 +17,13 @@ flowchart TD
     K -->|零等待发送| Q[32 × 8 B FIFO]
     Q -->|带超时接收| W[WatchApp_Wait / defaultTask 24]
     W --> E
+    W --> N[WatchPages / PageManager]
+    B --> N
+    N --> R[ImageStore]
+    B --> Z[FlashProbe]
+    Z --> S[W25QXX / SPI2]
+    R --> S
+    N --> G
     A -->|初始化| J[USB CDC]
     B -->|初始化与错误画面| G[BSP / OLED 刷新]
     B -->|错误文字| F[BSP / OLED 图元与文字]
@@ -58,7 +65,7 @@ flowchart TD
 
 ## 03 运行状态和错误恢复
 
-- Core 原位初始化 USB，随后 WatchApp_Init 初始化日志和状态。启动 KeyInput 后首次 Step 返回 2000 tick，此后每轮返回 100 tick。WatchApp_Wait 在两种等待期间均收取事件，每条消息后重新检查原截止时间，实际周期还包括同步 I2C 和 HAL 调用。OLED、RTC 分别用 HAL_GetTick 的无符号差值计时。
+- Core 原位初始化 USB，随后 WatchApp_Init 初始化日志和状态。启动 KeyInput 后首次 Step 返回 2000 tick，此后通常等待 100 tick，Gallery 扫描、加载或演示安装时缩短至 10 tick。WatchApp_Wait 在等待期间均收取事件，启动等待结束后才分派给页面。切页提前结束等待，其他消息不延长原截止时间。实际周期还包括同步 I2C 和 HAL 调用。OLED、RTC 分别用 HAL_GetTick 的无符号差值计时。
 - OLED 首次初始化失败或连续两帧写失败后离线，至少 1 秒后重试。离线仍采样 RTC。首个写失败会使画面失效，下一轮全刷。错误画面遵循同样规则，仅在成功后记为已显示。恢复时重新绘制。
 - RTC 未就绪时分轮检查 LSE，HAL_BUSY 表示继续等待，达到 LSE_STARTUP_TIMEOUT 返回超时。硬件故障后至少 5 秒再初始化。运行中检查时钟源、RTCEN、LSERDY 和计数变化。TIM4 连续 3 秒观察到相同秒值即判停走，重同步不清除采样记录。故障日志按状态变化输出。
 - 超出日期范围时提示 SET RTC TIME，继续读取并允许显式 WatchRTC_Set，不因日期错误反复初始化或自动写时间。新选源且 DR1 和计数均为零才写入编译时间。保留非 LSE 时钟源并报告错误。
@@ -76,4 +83,10 @@ flowchart TD
 
 ## 配置和资源边界
 
-按键基线使用 PB10、PB0、PA7。在 feature/flash 上，GPIO 初始化预置 PB12 高电平，I2C1 初始化后调用 MX_SPI2_Init。当前无 SPI 业务调用、DMA、中断或新增任务。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。
+按键基线使用 PB10、PB0、PA7。在 feature/flash 上，GPIO 初始化预置 PB12 高电平，I2C1 初始化后调用 MX_SPI2_Init。WatchApp 在首次启动等待后调用 FlashProbe，由 BSP/W25QXX 通过阻塞 HAL 事务识别外置 Flash、读取状态和 8 B 样本。SPI2 归应用任务独占。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。
+
+## Gallery 与图片资源
+
+WatchApp 独占页面栈、Flash 和 OLED。按键 FIFO → WatchPages → PageManager 将单条消息分派给顶层。Home 保留 RTC 快照和原局刷路径。Menu 和 Gallery 按需准备帧，WatchApp 按原有失败恢复策略写屏。退出 Gallery 回 Home 时重新全刷。详情见 [页面框架](UI_FRAMEWORK.md)。
+
+Gallery 通过 ImageStore 扫描头、导航候选位图和分步校验图片。页数据经 OLED_SetPage 写入私有显存，整张 CRC 正确后才刷新。图片保存采用独占的 4 KiB 槽及最后提交标记。写作业以 WatchApp 所有者调用为前提，演示固件仅接受调试器显式请求，编程和擦除轮询期间继续调度。存储契约见 [资源格式](RESOURCE_FORMAT.md)。
