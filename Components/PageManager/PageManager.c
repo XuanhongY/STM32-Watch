@@ -1,20 +1,25 @@
 #include "PageManager.h"
-#include <stddef.h>
+
+enum { IDLE, HANDLING, CONSUMED };
 
 static void enter(const Page *page)
 {
     if (page && page->enter) page->enter();
 }
 
-static void leave(const Page *page)
+/* Only a successful navigation consumes the current event. */
+static bool leave(PageManager *manager, const Page *page)
 {
+    if (manager->dispatch == CONSUMED) return false;
+    if (manager->dispatch == HANDLING) manager->dispatch = CONSUMED;
     if (page->exit) page->exit();
+    return true;
 }
 
 bool PageManager_Init(PageManager *manager, const Page *home)
 {
     if (!manager || !home) return false;
-    *manager = (PageManager){{home}, 1};
+    *manager = (PageManager){{home}, 1, IDLE};
     enter(home);
     return true;
 }
@@ -31,17 +36,22 @@ bool PageManager_Push(PageManager *manager, const Page *page)
         return false;
     for (unsigned i = 0; i < manager->depth; ++i)
         if (manager->stack[i] == page) return false;
-    leave(current);
+    if (!leave(manager, current)) return false;
     manager->stack[manager->depth++] = page;
     enter(page);
     return true;
+}
+
+bool PageManager_PushById(PageManager *manager, const Page *const *pages, size_t count, size_t id)
+{
+    return pages && id < count && PageManager_Push(manager, pages[id]);
 }
 
 bool PageManager_Pop(PageManager *manager)
 {
     const Page *current = PageManager_Current(manager);
     if (!current || manager->depth <= 1) return false;
-    leave(current);
+    if (!leave(manager, current)) return false;
     --manager->depth;
     enter(PageManager_Current(manager));
     return true;
@@ -51,16 +61,19 @@ bool PageManager_BackToHome(PageManager *manager)
 {
     const Page *current = PageManager_Current(manager);
     if (!current || manager->depth <= 1) return false;
-    leave(current);
+    if (!leave(manager, current)) return false;
     manager->depth = 1;
     enter(PageManager_Current(manager));
     return true;
 }
 
-void PageManager_Event(const PageManager *manager, const void *event)
+void PageManager_Event(PageManager *manager, const void *event)
 {
     const Page *page = PageManager_Current(manager);
-    if (page && page->event && event) page->event(event);
+    if (!page || !page->event || !event || manager->dispatch != IDLE) return;
+    manager->dispatch = HANDLING;
+    page->event(event);
+    manager->dispatch = IDLE;
 }
 
 void PageManager_Update(const PageManager *manager)

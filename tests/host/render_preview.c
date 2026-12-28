@@ -1,0 +1,219 @@
+#include "OLED_PixelStore.h"
+#include "OLED_Text.h"
+#include "UIIcons.h"
+#include "UIMainMenu.h"
+#include "UIWidgets.h"
+#include "UIBrightness.h"
+#include "UIScreenOff.h"
+#include "UIDateTime.h"
+#include "UISystem.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void basic(void)
+{
+    static const uint8_t cat[] = {62, 126, 236, 184, 184, 236, 126, 62};
+    OLED_DrawString(4, 2, "PIXEL PRIMITIVES", OLED_WHITE);
+    OLED_DrawHLine(4, 13, 120, OLED_WHITE);
+    OLED_DrawRectangle(9, 23, 27, 19, OLED_WHITE);
+    OLED_DrawLine(9, 41, 35, 23, OLED_WHITE);
+    OLED_FillCircle(62, 32, 11, OLED_WHITE);
+    OLED_FillCircle(62, 32, 4, OLED_BLACK);
+    OLED_DrawRoundRect(90, 20, 24, 24, UI_ROW_RADIUS, OLED_WHITE);
+    OLED_DrawBitmap(98, 28, 8, 8, cat, sizeof cat, OLED_WHITE);
+    OLED_DrawString(5, 53, "LINES", OLED_WHITE);
+    OLED_DrawString(49, 53, "DOTS", OLED_WHITE);
+    OLED_DrawString(84, 53, "BITMAP", OLED_WHITE);
+}
+
+static void corners(void)
+{
+    static const int16_t radius[] = {0, 2, 4, UI_CARD_RADIUS};
+    OLED_DrawString(4, 2, "ROUND CORNERS", OLED_WHITE);
+    for (int i = 0; i < 4; ++i) {
+        int16_t x = (int16_t)(3 + 31 * i);
+        OLED_DrawRoundRect(x, 16, 27, 16, radius[i], OLED_WHITE);
+        OLED_FillRoundRect(x, 36, 27, 16, radius[i], OLED_WHITE);
+        OLED_DrawUInt((int16_t)(x + 11), 55, (uint32_t)radius[i], 1, OLED_WHITE);
+    }
+}
+
+static void text_sample(void)
+{
+    OLED_DrawString(4, 2, "INVERTED TEXT", OLED_WHITE);
+    OLED_DrawString(10, 17, "White on black", OLED_WHITE);
+    OLED_FillRoundRect(4, 31, 120, 28, UI_CARD_RADIUS, OLED_WHITE);
+    OLED_DrawString(10, 41, "Black on white", OLED_BLACK);
+    OLED_DrawHLine(106, 44, 7, OLED_BLACK);
+    OLED_DrawVLine(109, 41, 7, OLED_BLACK);
+    OLED_DrawPixel(116, 48, OLED_BLACK);
+}
+
+static void list(void)
+{
+    UI_DrawListItem(0, "Watch face", false);
+    UI_DrawListItem(UI_ROW_HEIGHT, "Brightness", true);
+    UI_DrawListItem(2 * UI_ROW_HEIGHT, "Screen off", false);
+    UI_DrawListItem(3 * UI_ROW_HEIGHT, "Date & time", false);
+}
+
+static void indicator(void)
+{
+    OLED_DrawString(4, 2, "PAGE INDICATOR", OLED_WHITE);
+    UI_DrawPageIndicator(20, 6, 0);
+    UI_DrawPageIndicator(36, 6, 2);
+    UI_DrawPageIndicator(52, 6, 5);
+}
+
+static bool export_frame(const char *directory, const char *name)
+{
+    char path[512];
+    int n = snprintf(path, sizeof path, "%s/%s.bin", directory, name);
+    if (n < 0 || (size_t)n >= sizeof path) return false;
+    FILE *file = fopen(path, "wb");
+    if (!file) {
+        perror(path);
+        return false;
+    }
+    size_t written = fwrite(oled_pixel_store.pages, 1, sizeof oled_pixel_store.pages, file);
+    return fclose(file) == 0 && written == sizeof oled_pixel_store.pages;
+}
+
+static bool export_main_menu(const char *directory)
+{
+    static const char *const sheet_names[] = {
+        "icons-main", "icons-main-inverted", "icons-side", "icons-side-inverted"
+    };
+    const MenuDef *menu = UIMainMenu_Definition();
+    for (unsigned sheet = 0; sheet < 4; ++sheet) {
+        bool inverted = (sheet % 2) != 0;
+        UIIconSize size = sheet < 2 ? UI_ICON_MAIN : UI_ICON_SIDE;
+        if (inverted) OLED_Fill();
+        else OLED_Clear();
+        for (unsigned i = 0; i < menu->count; ++i) {
+            int16_t x = (int16_t)(4 + (int)(i % 3) * 40 + (40 - (int)size) / 2);
+            int16_t y = (int16_t)(2 + (int)(i / 3) * 30 + (30 - (int)size) / 2);
+            if (!UIIcon_Draw((UIIconId)menu->items[i].id, size, x, y, inverted)) return false;
+        }
+        if (!export_frame(directory, sheet_names[sheet])) return false;
+    }
+
+    OLED_Clear();
+    OLED_DrawString(4, 5, "PIXELSOFT DETAILS", OLED_WHITE);
+    OLED_FillRectangle(3, 36, 122, 24, OLED_WHITE);
+    for (unsigned id = 0; id < UI_DECOR_COUNT; ++id) {
+        int16_t x = (int16_t)(8 + 17 * id);
+        if (!UIDecoration_Draw((UIDecoration)id, x, 23, false) ||
+            !UIDecoration_Draw((UIDecoration)id, x, 44, true)) return false;
+    }
+    if (!export_frame(directory, "decorations")) return false;
+
+    for (int layout = UI_LAYOUT_CLASSIC; layout <= UI_LAYOUT_FOCUS; ++layout) {
+        MenuCursor cursor;
+        if (!MenuModel_Init(menu, &cursor)) return false;
+        for (unsigned i = 0; i < menu->count; ++i) {
+            char name[40];
+            const MenuItem *item = MenuModel_Current(menu, &cursor);
+            if (!item ||
+                !UIMainMenu_DrawPreview(&cursor, (UILayout)layout)) return false;
+            int n = snprintf(name, sizeof name, "menu-%c-%02u-%s", 'a' + layout, i + 1, item->label);
+            if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+            if (!MenuModel_Move(menu, &cursor, 1)) return false;
+        }
+    }
+    return true;
+}
+
+static bool export_golden_frame(const char *directory, const char *name)
+{
+    const MenuDef *menu = UIMainMenu_Definition();
+    MenuCursor cursor;
+    if (!MenuModel_Init(menu, &cursor)) return false;
+    for (unsigned i = 0; i < menu->count; ++i) {
+        char candidate[40];
+        const MenuItem *item = MenuModel_Current(menu, &cursor);
+        if (!item) return false;
+        int n = snprintf(candidate, sizeof candidate, "menu-b-%02u-%s", i + 1, item->label);
+        if (n < 0 || (size_t)n >= sizeof candidate) return false;
+        if (strcmp(candidate, name) == 0)
+            return UIMainMenu_Draw(&cursor) && export_frame(directory, candidate);
+        if (!MenuModel_Move(menu, &cursor, 1)) return false;
+    }
+    return false;
+}
+
+int main(int argc, char **argv)
+{
+    static const struct {
+        const char *name;
+        void (*draw)(void);
+    } samples[] = {
+        {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
+        {"selected-list", list}, {"page-indicator", indicator}
+    };
+    if (argc == 3 && strcmp(argv[2], "--reset") == 0) {
+        static const char *const names[] = {"cancel", "reset", "resetting", "done", "failed"};
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+            UI_DrawReset((ResetView)i);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (argc == 3 && strcmp(argv[2], "--system") == 0) {
+        static const char *const names[] = {"device", "memory", "storage", "version", "heap", "stack", "system-list"};
+        const SystemMetrics sample = {72, 53784, 65536, 18608, 20480, 2800, 2700, 480, 384,
+                                      "v0.4.0", "c268801", "Modified", "Debug", 1, true, "Valid"};
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+            UISystem_Draw(i, 1, &sample);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (argc == 3 && strcmp(argv[2], "--date-time") == 0) {
+        static const char *const names[] = {"year", "month", "day", "hour", "minute", "second", "confirm"};
+        const WatchDateTime example = {2028, 2, 29, 23, 58, 45};
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+            UIDateTime_Draw(&example, (DateTimeField)i, DATE_VIEW_EDIT);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (argc == 3 && strcmp(argv[2], "--screen-off") == 0) {
+        static const uint16_t values[] = {5, 30, 120, 0};
+        static const char *const names[] = {"screen-off-005", "screen-off-030",
+                                           "screen-off-120", "screen-off-never"};
+        for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i) {
+            UIScreenOff_Draw(values[i]);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (argc == 3 && strcmp(argv[2], "--brightness") == 0) {
+        static const uint8_t levels[] = {5, 25, 50, 75, 100};
+        for (unsigned i = 0; i < sizeof levels / sizeof levels[0]; ++i) {
+            char name[20];
+            int n = snprintf(name, sizeof name, "brightness-%03u", (unsigned)levels[i]);
+            if (n < 0 || (size_t)n >= sizeof name) return EXIT_FAILURE;
+            UIBrightness_Draw(levels[i], true);
+            if (!export_frame(argv[1], name)) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (argc == 4 && strcmp(argv[2], "--golden-frame") == 0)
+        return export_golden_frame(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
+        const MenuCursor cursor = {2, 0};
+        return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")
+            ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (argc == 3 && strcmp(argv[2], "--ui2b") == 0)
+        return export_main_menu(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc != 2) return EXIT_FAILURE;
+    for (size_t i = 0; i < sizeof samples / sizeof samples[0]; ++i) {
+        OLED_Clear();
+        samples[i].draw();
+        if (!export_frame(argv[1], samples[i].name)) return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}

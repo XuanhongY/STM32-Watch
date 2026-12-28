@@ -35,6 +35,10 @@ mx.scratch
 
 # IDE local settings
 .vscode/
+!/.vscode/
+/.vscode/*
+!/.vscode/launch.json
+!/.vscode/tasks.json
 .settings/
 .metadata/
 

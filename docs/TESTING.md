@@ -4,9 +4,25 @@
 
 以下是回归验收清单。[Firmware CI](../.github/workflows/ci.yml) 覆盖两套宿主测试、配置一致性、两种固件构建、资源报告和自研代码静态分析。临时主机模拟结果与板级验收分开记录。
 
+## v0.5.0 发布准备（Phase 3G）
+
+本地使用新的构建目录，MSVC Host Debug / Release 各 231/231，含 PixelSoft 一级菜单的六张 Golden。ARM GCC 14.3.1 固件 Debug / Release 均链接通过，GCC 静态分析各 36/36。源码和 Debug、Release、DebugFull 三份编译数据库均通过 CubeMX 配置检查。DebugFull 链接超限，详见[资源记录](MEMORY.md)。本次没有运行云端 CI、重新生成 CubeMX 工程或烧录硬件。
+
+|范围|已有实板依据|尚待确认|
+|---|---|---|
+|RTC 表盘、Gallery、PixelSoft 一级及 Settings 导航|既有功能验收记录，含 Gallery 断电重启和返回记忆|完整候选固件复测、总线与按键延迟|
+|Brightness、Screen Off、Date & Time|用户确认功能通过|定量测量及未单独确认的异常路径|
+|Settings 持久化、System Info|用户确认功能通过，设置保存期间断电后可恢复|保存耗时、断电发生的精确阶段与时序、逐项诊断值|
+|Reset Settings|用户确认恢复默认配置通过|取消、唤醒、重启及失败重试的逐项结果未单独提供|
+|USB 与 SRAM 优化|用户确认枚举、重连、业务压力运行及堆栈检查通过|测试持续时间、负载、具体堆栈水位与队列测量值未提供|
+
+CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 OK。加载时日志报告 RCC 的 FamilyName 和 MCOFreq_Value 参数提示。再生成后保留 USB 缓冲容量定义，源码及两份编译数据库通过配置检查，两套固件均能链接，Host Debug / Release 各 231/231（各含六张 Golden）。正式工作区未被覆盖。
+
+下文按开发阶段保留历史数据。阶段性功能确认不替代单项故障注入和新版固件实测。
+
 ## 按键宿主回归
 
-独立入口为 [tests/host](../tests/host/CMakeLists.txt)。在宿主 C11 编译环境分别运行 Debug、Release，命令和 BTN-001～034 输入见[按键测试记录](BUTTON.md)。当前每套需通过 34 项行为、1 项生产消息布局、11 项 BSP 和 20 项集成测试。Phase 4 本地 MSVC 两套各通过 46/46。此前 Release 隔离负向验证将 BTN-024 期望值改为 0x02，实际 0x06，程序退出 1。正式用例仍要求 0x06。宿主任务已配置，尚未推送验证。
+独立入口为 [tests/host](../tests/host/CMakeLists.txt)。在宿主 C11 编译环境分别运行 Debug、Release，命令和 BTN-001～034 输入见[按键测试记录](BUTTON.md)。Phase 5 每套包含 34 项行为、1 项生产消息布局、11 项 BSP 和 20 项集成测试。Phase 4 本地 MSVC 两套各通过 46/46。此前 Release 隔离负向验证将 BTN-024 期望值改为 0x02，实际 0x06，程序退出 1。正式用例仍要求 0x06。当前宿主任务见仓库 CI 配置。
 
 | BSP 编号 | 验收条件 |
 |---|---|
@@ -183,3 +199,188 @@
 本地 MSVC 19.44 的 Debug、Release 均 125/125。ARM GCC 14.3.1 干净构建的 Debug 为 Flash/SRAM 43072/18488 B，Release 为 36880/18480 B，独立 GalleryDemo 为 45360/18528 B。三套配置检查和静态分析各通过 19/19。DebugFull 的配置检查和静态分析通过，链接请求 69060 B Flash，超出 3524 B，报告见 build/DebugFull/gallery-build.log。
 
 **Gallery 硬件功能验收通过。** 开发者确认本轮测试全部通过，覆盖启动、显式安装演示图片、断电重启后的图片持久化、重复安装保护和按键逐级返回。验收反馈未附 SPI 抓包或队列、栈及堆的测量数值。
+
+## UI Phase 1 本地回归
+
+- UI-001～011 检查 PRESS、短按、长按、组合位、连发、非法输入、SYNC、tick 回绕、按住隔离和真实 Button 时间序列。UI-012～020 检查循环、停止、空表、单项、四行可见性、恢复、禁用项、无效参数及 10000 次移动。UI-021～022 检查单次派发导航限制和页面表索引。原 PAGE-001～004 保留。
+- INPUT-026 用 WatchPages 注入同 tick 确认与方向键按下，再在新页释放方向键。下一次确认应进入 Gallery。此为合成输入顺序，未作为实板复现。原 INPUT-021～025 继续验证表盘恢复和 Gallery。
+- Red 首轮空实现失败 21/22，补充 UI-009 释放后重新按下的正向断言后失败 22/22。Green 两套均 147/147。新增 INPUT-026 在旧入口失败于 WatchPages_HasWork()，复用 UIEventGate 后 Debug 148/148。Refactor 提取窗口调整和导航消费逻辑后，MSVC Debug、Release 各 148/148。日志在 build/ui-host-Debug 和 build/ui-host-Release，未纳入版本管理。
+- ARM GCC 14.3.1 同工具链干净构建。Debug Flash 43072 → 43168 B，SRAM 18488 B。Release Flash 36880 → 36956 B，SRAM 18480 B。DebugFull 请求 69280 B，超限 3744 B，见 build/DebugFull/ui-build.log。三套配置检查通过，静态分析各 21/21。当前仅链接事件屏障和已使用的页面管理逻辑。未调用的映射、菜单模型和 ID 查表入口由链接器裁剪。
+- 待实板复查现有文字菜单短按、Gallery 翻页、长按逐级返回、Home 首帧全刷及 RTC 秒位更新。新菜单尚未接入显示。
+
+## UI Phase 2A 像素测试与预览
+
+- RENDER-001～013 覆盖像素四角、裁剪、极值、实心及描边圆角、黑白及双重取反、跨页位图、黑字反色、指示器、列表行、重复渲染、显存哨兵与 Gallery 原生页。OLED-001～002 使用实际 OLED.c 及 WatchFace.c，模拟 I2C 并核对全帧、秒位局刷、图库页数据与超时。
+- Red 空实现获得 13/13 像素断言失败。Green 两套各 161/161。随后新增传输回归，补测由六项缩到三项时最右选中条的残留像素，先复现失败再修正清除范围。最终 Host Debug、Release 各 163/163。证据位于 `build/ui2a-host-Debug` 和 `build/ui2a-host-Release` 的 JUnit 与日志。
+
+在完成宿主 Debug 构建后，从仓库根目录运行以下命令。
+
+```powershell
+python tools/export_oled_preview.py build/ui2a-host-Debug/render_preview.exe build/ui2a-preview
+```
+
+Linux 宿主使用不带 `.exe` 的可执行文件。脚本读取 C 渲染器导出的 1024 B 原始页，输出 128×64 原图、768×384 最近邻放大图和合图。默认路径放在已忽略的 build 下。
+
+视觉验收后选择要固定的场景和状态，评审对应 1024 B 原始帧及其可读 PNG。为批准的帧记录场景、规格版本和校验值，后续 CTest 逐字节比较，失败时导出差异图并报告坐标。编译优化不应改变帧内容。现阶段输出为评审样张，Golden 基线等待人工确认。板级 OLED 视觉、I2C 时序及任务栈水位待测。
+
+## UI Phase 2B 视觉回归
+
+Phase 2A 封存前两套 Host 各 163/163，固件 Debug / Release、CubeMX 核对和 23/23 静态分析通过。封存提交为 `b9ff648`。
+
+UI2B-001～007 覆盖六个合法 ID 的两种尺寸与墨色、非法 ID 和尺寸、跨页和边缘裁剪、装饰、前后显存哨兵、六种选中状态及循环邻项、文字居中和指示器、重绘一致性。Settings → Games 会对照从空白显存开始生成的 Games 帧。测试还核对预期名称、固定坐标、极性和游标状态。
+
+Red 为 6 项行为测试失败，1 项非法输入测试通过。Green Debug 170/170。整理预览导出后两套 Host 各 170/170。报告位于 `build/ui2b-host-Debug/refactor.xml` 与 `build/ui2b-host-Release/refactor.xml`。默认固件 Debug / Release 通过，三套 CubeMX 核对及静态分析各 25/25。DebugFull 仍超限 3744 B。
+
+```powershell
+python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe build/ui2b-preview --ui2b
+```
+
+生成五张图标和装饰样张及十八张菜单，每张都有 128×64 原图和 768×384 整数倍放大图。另有三列六行总览、图标总览、Gallery 和 Games 大图，以及 `preview-index.md`。宿主 Debug / Release 的 23 份显存逐字节一致。实板验收与 Golden 基线仍为 PENDING。
+
+## UI Phase 2C · 菜单导航与 Golden
+
+- INPUT-021～026 保留旧 Gallery 回归。入口步骤改为进入菜单后先选 Gallery，图片字节、校验失败、离线和恢复全刷继续断言。INPUT-026 额外检查同 tick 的旧键释放无法穿透到占位页或返回后的菜单。
+- INPUT-027～029 验证 Watch 冷启动默认、方向键短按、首尾循环、302 次连发、占位页进退、Gallery 位置记忆、静止不刷、RTC 更新隔离、回表盘时间，以及 OLED 超时后重新初始化并重画。导航 Red 定向执行 4 项均失败，Green Debug 173/173。最终 Host Debug、Release 各 179/179。
+- 六个 `GOLDEN-menu-b-*` 用例运行项目 C 渲染器，将当前 1024 B 页显存与 `tests/host/golden/pixelsoft-v1/*.sh1106` 比较。失败输出首个坐标、差异像素数及 actual、expected、diff 三张 PNG。测试只写构建目录中的 golden-results。六份基准为已确认的 Phase 2B 画面，与封存版输出逐字节核对。
+- 更新基准时需单独导出 B 方案，用 PNG 完成人工复审，再显式将对应 `menu-b-*.bin` 复制到同名 `.sh1106` 并审查文件差异。普通 CTest 不提供更新选项。验证时临时在实际 C 渲染路径点亮 (0,0)，Watch 用例报 1 个差异像素。恢复后通过。
+- 运行时诊断通过 `WATCH_UI_TIMING` 控制，默认打开，可用 `-D WATCH_UI_TIMING=OFF` 重配置。暂停目标读取 `watch_ui_timing`。菜单绘制及非表盘 OLED 刷新的计时单位为 HAL tick 毫秒，0 表示未跨毫秒边界或尚无样本。刷新计时包含总线等待和调度，失败次数不计入表盘路径。
+- `key_diag.app_stack_min_words` 与 `key_diag.key_stack_min_words` 乘 `sizeof(StackType_t)`（目标为 4 B）得到剩余字节。堆字段本身为字节。queue_high_watermark 由入队端记录，在当前唯一生产者优先级高于消费者的配置下，普通事件用入队前深度加一，SYNC 读入队后深度。记录的是应用侧峰值，不是独立内核水位。critical_dropped 与 repeat_dropped 分别统计不可入队的关键事件及被限流或丢弃的重复事件。Idle 与 Timer 的栈水位未集中采样。
+
+### HUI 硬件验收
+
+开发者已确认 Phase 2C 实板功能验收完成。照片可核对 Layout B 的 System 选中画面。本轮确认覆盖直接提出的首尾循环、Gallery 返回记忆、长按逐级返回和回表盘继续走时。下表保留完整复测步骤，涉及故障注入、总线、栈、堆和实际延迟的定量数据仍待测。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-01 | 断电后上电并观察启动 | 正常显示表盘，首次进菜单选 Watch | PENDING |
+| HUI-02 | 观察表盘跨秒及跨分钟 | RTC 连续走时，秒位局刷，分钟变化时全刷 | PENDING |
+| HUI-03 | 从表盘短按 OK | 进入一级菜单，单次动作只切一层 | 开发者确认 |
+| HUI-04 | 浏览六项 | 顺序和图标与 B 版样张一致 | PENDING |
+| HUI-05 | 查看选中卡片与背景 | 白卡黑图标、两星一点和胶囊边缘清楚 | 照片确认 |
+| HUI-06 | 分别短按及按住 UP、DOWN | 短按一次移动，长按按 REPEAT 连续切换 | PENDING |
+| HUI-07 | Watch 向前及 System 向后 | 首尾循环 | 开发者确认 |
+| HUI-08 | 快速交替按键并从 Settings 移至 Games | 无越界、残影或意外进页 | PENDING |
+| HUI-09 | 在子页长按 OK，松开后再长按 | 各退一级，无额外确认 | 开发者确认 |
+| HUI-10 | 进入 Gallery 浏览已有图，短按翻页 | 原图正常，坏图或无图时能返回 | PENDING |
+| HUI-11 | 从 Gallery 回菜单、回表盘，再重开菜单 | 两次恢复 Gallery 选中位置 | 开发者确认 |
+| HUI-12 | 打开 Watch、Games、Tools、Settings、System | 前三项为占位页，后两项打开各自列表，均可返回 | PENDING |
+| HUI-13 | 先设 Never，再在一级菜单静置 30 秒并观察 I2C | 画面稳定，RTC 无覆盖，无周期全刷 | PENDING |
+| HUI-14 | 停留菜单数分钟后返回 | 表盘显示当前 RTC 时间并恢复局刷 | 开发者确认走时，局刷抓包待测 |
+| HUI-15 | 用安全的 I2C 故障注入阻止一次或连续两次写屏，再恢复 | 下轮重试，必要时重新初始化并全刷 | PENDING |
+| HUI-16 | 压力浏览和翻图后暂停读取两任务栈水位 | 记录剩余字节，检查无栈溢出 | PENDING |
+| HUI-17 | 冷启动、导航、异常恢复后读取当前堆和最低堆 | 记录真实字节和用例 | PENDING |
+| HUI-18 | 读 watch_ui_timing 并用逻辑分析仪观察 OLED | 记录菜单绘制、刷新毫秒数及真实总线耗时 | PENDING |
+| HUI-19 | 同时观察按钮电平、扫描与 OLED 刷新，记录队列 | 报告按键到显示延迟、队列峰值及丢弃计数 | PENDING |
+
+### UI Phase 3A 亮度编辑
+
+用户已确认 Brightness 实板验收通过。未提供亮度、功耗、响应时间或栈水位测量值。封存回归中 Host Debug / Release 各 190/190（含六张 Golden），标准 Debug / Release 固件和配置检查通过，静态分析各 27/27。
+
+Phase 3A-2 的 B 风格已接入。标准 `build/Debug/Watch.elf` 使用 Flash 48884 B、SRAM 18544 B，相比 3A-1 增加 544 B Flash，SRAM 无变化。Host Debug 190/190，既有六张 Golden 通过。RENDER-014～016 覆盖零进度、满进度、正进度最少一像素、降低后清除、裁剪、显存哨兵及太阳切档。RENDER-014 在进度条原型上复现了极小正进度不可见的问题。
+
+从工程根目录运行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3a2-preview --brightness`。原始画面由固件共用的 UIBrightness_Draw 生成。样张为 5%、25%、50%、75%、100%，包含 128×64 PNG、6 倍最近邻放大图及总览。实板功能确认见本节首段。
+
+最新 3A-1 复验使用增量构建。Host Debug 187/187，包含六张既有 Golden 和亮度专项用例。新增断言验证 Settings 的百分比省略前导零，以及连续刷屏失败触发 OLED 重初始化后恢复已确认的 55%。ValueEditor 的取消会将工作值复原，非法重入会结束当前编辑。Firmware Debug 通过，使用 Flash 48340 B、SRAM 18544 B。本轮未重跑 Release 或实板测试。
+
+Phase 3A-1 业务回归已完成。MSVC Host Debug 和 Release 各 187/187，包含六张既有 Golden。INPUT-032～036 覆盖预览、确认、取消、上下限、连发合并、Settings 数值、设置失败后禁止确认、重新初始化重试及故障期间取消。目标 Debug / Release 构建通过，配置检查通过。物理亮度和任务栈尚未测量。
+
+Phase 3A 仅在 RAM 中保存，Phase 3D 已接入持久化。OLED 初始化对比度为 128，默认 50% 映射到 128。控制刻度使用整数公式 `(percent * 255 + 50) / 100`，5% 为 13，100% 为 255。设置失败后 OLED 离线，按现有 1 秒恢复间隔重新初始化并应用当前目标。取消会恢复进入前确认值。只有对比度命令成功后才允许确认。
+
+ValueEditor 覆盖非法策略、负步长、越界初始值、非整除步长、100 次重复进入、INT32_MIN 到 INT32_MAX 之间的大步长、确认和取消。INPUT-032 在旧占位页上失败，接入后通过。
+
+### Settings 二级导航验收
+
+HUI-20、21 的确认针对当时以 System Info 为末项的列表。当前版本按以下步骤复测。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
+| HUI-21 | 从 System Info 打开系统列表，长按回 Settings，再返回一级菜单并重进 | 恢复原高亮与窗口，一级菜单保持 Settings | PENDING |
+| HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
+
+INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。
+
+## Phase 3B 自动熄屏与按键唤醒
+
+Phase 3A 已封存为 `d8573a0`。本轮 Host Debug 196/196，包含六张既有 Golden，标准 Firmware Debug 增量构建通过。相对 Phase 3A，Flash 50008 B（增加 1124 B），静态 SRAM 18576 B（增加 32 B）。用户确认本阶段实板功能验收通过。实板功耗、显示恢复时序及栈水位保留 PENDING。用户未单独报告 OLED 总线故障注入，HUI-28 保留 PENDING。封存复核 Host Debug / Release 各 196/196（含六张 Golden），Firmware Debug / Release 通过，静态分析各 29/29。
+
+纯 C 的 ScreenIdle 覆盖 5 秒边界、按键活动重置、Never、持续按住、回绕和直至全键释放的事件隔离。INPUT-037～041 验证默认超时、熄屏后暂停刷新、关屏失败限频重试、开屏失败重初始化、Never、取消和亮度编辑状态恢复。INPUT-022 同时验证唤醒后 Gallery 保持图片，首个按键不会翻图。Host 输出模拟数据，与实板测量分开记录。
+
+实板使用 `build/Debug/Watch.elf`。以下用例按状态列区分已确认和待验证项。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-23 | 进入 Screen Off，先改为 5s 后长按取消，再次修改并短按 OK | 取消保持默认 30s，确认后列表显示 5s，返回保留选中项 | 用户确认功能通过 |
+| HUI-24 | 设为 5s 后静置，再选择 Never 静置超过 120 秒 | 5s 时熄屏，Never 持续显示 | 用户确认功能通过 |
+| HUI-25 | 临近超时持续按住任一键，释放后静置 | 按住期间保持点亮，释放后重新计时 | 用户确认功能通过 |
+| HUI-26 | 熄屏后长按 OK，再按住方向键，逐个释放 | 仅点亮屏幕，整组按键不触发返回或调整。全部释放后下一次按键正常 | 用户确认功能通过 |
+| HUI-27 | 分别在表盘、Brightness 编辑和 Gallery 熄屏后唤醒 | 表盘显示当前时间，编辑值和亮度保留，Gallery 保持原图 | 用户确认功能通过 |
+| HUI-28 | 在受控条件下注入 OLED 开关命令失败并恢复总线 | 关屏失败只重试关闭命令，开屏失败恢复后重画。确认无误操作 | PENDING |
+
+预览导出命令为 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3b-preview --screen-off`。输出包括原始显存、原图、6 倍单图及总览，四档为 5s、30s、120s、Never。
+
+## Phase 3C 日期时间编辑
+
+基线为 `3cf3340`。用户确认 Phase 3C 日期时间编辑实板功能验收通过。未单独提供逐项实板记录及故障注入结果。封存复核中 Host Debug / Release 各 203/203，含六张既有 Golden。WatchCalendar 检查日期边界和 36,525 天的换算往返。WatchRtcCounter 在寄存器替身上运行生产 RTC 驱动，覆盖跨午夜、无效计数、写入前后超时、读回不一致和有效标记写入。INPUT-042～046 覆盖草稿隔离、确认、取消、故障及显式重试、熄屏后保留编辑、Settings 恢复和无效日期主动校时。
+
+标准 Firmware Debug / Release 构建通过，静态分析各 32/32。链接器报告 Debug Flash 51548 B、Release Flash 44664 B，静态 SRAM 均为 18584 B。相对 Phase 3B，Debug Flash 增加 1540 B，静态 SRAM 增加 8 B。RTC 写入完成时序、功耗和任务栈水位保留 PENDING。
+
+预览执行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3c-preview --date-time`。七个字段状态使用同一固件渲染器，输出 128×64 PNG、各自的 6 倍图和总览。
+
+实板使用 `build/Debug/Watch.elf`，验收后把 RTC 校回实际时间。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-29 | 打开 Settings → Date & Time，依次编辑并确认，返回表盘 | 日期和时间均生效，列表保留 Date & Time 选中位置 | PENDING |
+| HUI-30 | 设为 2028-02-29 23:59:55，回表盘等待跨日，再复位 | 日期进到 2028-03-01，若备份域保持供电则复位后继续走时 | PENDING |
+| HUI-31 | 编辑 2028-02-29，将年改为 2029，再在任意字段长按退出 | 草稿修正为 2029-02-28，退出后表盘按原设定继续走时 | PENDING |
+| HUI-32 | 在编辑分或秒时等待熄屏，长按 OK 唤醒后释放 | 草稿和高亮保留，唤醒动作不触发保存、切字段或取消 | PENDING |
+| HUI-33 | 在受控条件下注入 RTC 读写失败并恢复时钟可用性 | 读取失败提供重试；写入结果未确认时保留草稿，不自动重写或跳出，用户可重试或退出重读 | PENDING |
+
+## Phase 3D 设置持久化
+
+基线为 `a2a68cc`。用户确认 Phase 3D 设置持久化实板功能验收通过。未提供的逐项故障注入、实测耗时与栈水位保留 PENDING。Host Debug / Release 各 224/224（含六张既有 Golden），Firmware Debug / Release 构建、配置检查和各 34/34 静态分析通过。SETTINGS-001～018 验证 A/B 选择、格式和 CRC、序号回绕、部分擦除和部分编程、完整标记后断电、读回错误、超时、离线、无变化去重和图片分区隔离。INPUT-047～049 验证预览、取消、无变化确认、离线状态、写入中再次确认、失败后处理下一份配置、重启恢复及恢复后的自动熄屏。
+
+| 固件 | Flash | SRAM | Flash 增量 | SRAM 增量 |
+|---|---:|---:|---:|---:|
+| Debug | 53784 B | 18608 B | 2236 B | 24 B |
+| Release | 46532 B | 18600 B | 1868 B | 16 B |
+
+NOR Mock 在 400 ms 擦除、3 ms 页编程、10 ms 轮询下，从调用保存到最终校验通过的模拟耗时为 460 ms。固件的 BUSY 等待上限分别为 500 ms、20 ms。在调度及时且忽略 SPI/OLED 传输时间时，单次保存的保守模型约 0.6 秒，另有进入首轮服务的等待。实际 SPI 耗时、整笔保存及栈水位均保留 PENDING。
+
+实板使用标准 `build/Debug/Watch.elf`。先核对模块上的 A/B 扇区没有板外工具安装的其他数据。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HSET-01 | 冷启动并抓取 SPI，不进入设置 | 无页编程或扇区擦除。已有配置恢复，空白分区使用 50% 和 30 秒 | PENDING |
+| HSET-02 | 分别确认亮度 55% 和 5 秒熄屏，等待 SAVING 消失后断电重启 | OLED 应用 55%，约 5 秒熄屏。Gallery 可继续浏览原图片，RTC 依照自身备份域走时 | PENDING |
+| HSET-03 | 调亮度后取消，再以原值重复确认 | 总线无设置编程或擦除 | PENDING |
+| HSET-04 | 先成功保存一组配置，再分别在下一次擦除、正文编程、提交标记编程期间断电 | 重启只加载已提交且通过校验的记录。标记完整时允许恢复新配置。核对擦除地址只出现于两个设置扇区 | PENDING |
+| HSET-05 | 断电移除 Flash 再启动，修改亮度或超时 | Settings 显示 RAM ONLY，修改在本次运行生效，RTC 和按键正常 | PENDING |
+| HSET-06 | 用逻辑分析仪记录设置扇区擦除指令到标记读回结束，同时连续操作按键 | 实测保存耗时，检查 UI 可操作以及关键事件丢弃与任务栈水位 | PENDING |
+
+## Phase 3E-1 System 信息页
+
+基线 `c268801`。Host Debug 225/225（含六张既有 Golden），Firmware Debug 增量构建及配置检查通过。Debug Flash 55708 B、SRAM 18624 B，分别增加 1924 B、16 B。ELF 的绝对统计符号与链接器报告一致。
+
+从一级菜单 System 或 Settings → System Info 进入同一个列表。Memory 用 OK 循环查看链接占用、堆和栈，数据为页面绘制时的快照。Flash 以加载镜像末址计入初始化数据。SRAM 含链接堆栈预留以及整个 FreeRTOS 堆数组，Heap 和任务栈水位只单列显示。诊断首采样前显示 N/A。Storage 的 Gallery 数字取最近一次完整 Gallery 扫描所发现的有效资源头。首次完整扫描前显示 N/A，数字不代表逐张图片 CRC 验证结果。
+
+Version 的版本号取最近可达的正式 tag，Git 不可用时回退到 v0.4.0，提交和工作区显示 N/A。构建时核对 Git 和构建类型，仅当生成内容变化时更新头文件。预览用 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3e-preview --system` 导出，数值为演示样本。
+
+| 编号 | 实板操作 | 预期 |
+|---|---|---|
+| HSYS-01 | 由 System 和 Settings → System Info 分别进入详情，再逐级长按返回 | 同一套列表与详情，两条路径分别返回原页面，选中位置保持 |
+| HSYS-02 | 核对 Device Info 和 Memory 三页 | CPU 频率与运行时 HCLK 一致，Flash/SRAM 与同一次构建的 MAP 一致，水位字节与 key_diag 核对 |
+| HSYS-03 | 完成一次 Gallery 扫描，再进入 Storage；检查 Version | Gallery 数字取扫描缓存，SPI 无因 System 页面产生的访问。Version 与本次构建匹配 |
+
+用户确认 Phase 3E-1 系统信息页面实板功能验收通过。未提供的具体水位、时序和逐项测量值保留 PENDING。
+
+## Phase 3E-2 Reset Settings
+
+基线 `a6e753f`。Host Debug 231/231，INPUT-051～056 覆盖两种取消、熄屏唤醒、保存互斥、失败重试、提交标记中断、重读默认记录、重复恢复去重和图片分区边界及 RTC 写入保护。Debug Flash 56844 B、SRAM 18632 B。预览命令为 `python tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3e2-preview --reset`。
+
+实板复测步骤。先保存 65% 和 5 秒，打开 Settings 末项确认默认 Cancel，选中 Reset 后等待熄屏，用 OK 唤醒应保留原选择。长按取消，检查两个设置仍有效。再次进入并确认 Reset，观察 Resetting、Reset Done 和自动返回。复位检查 50% 和 30 秒，核对图片及 RTC。重复恢复时已提交的默认记录应复用。断电移除 Flash 后启动，恢复应提示 Reset Failed，短按重试或长按返回。
+
+用户在 v0.5.0 发布前确认实板恢复默认配置通过。上文保留复测步骤，未单独报告的逐项结果仍待记录。
+
+恢复只提交设置快照。首次没有有效记录时显式恢复会创建默认记录。若标记完整但最终读回通信失败，本次保留运行配置并提示失败，重试或重启时以重新校验后的最新记录为准。

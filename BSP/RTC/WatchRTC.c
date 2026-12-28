@@ -2,7 +2,7 @@
 #include <string.h>
 
 #define RTC_MAGIC 0x5743U
-#define DAY_SECONDS 86400U
+#define RTC_WRITE_TIMEOUT_MS 25U
 
 static RTC_HandleTypeDef clock_handle = {.Instance = RTC};
 static uint8_t ready;
@@ -29,45 +29,39 @@ static uint32_t read_counter(void)
 
 /* F1 HAL 的日期存在 RAM 中。直接让硬件计数器保存自 2000-01-01
  * 起的秒数，避免复位丢失日期。不要与 HAL_RTC_GetTime 等日历接口混用。 */
-static unsigned month_days(unsigned year, unsigned month)
+static bool clock_available(void)
 {
-    static const uint8_t days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
-    return days[month - 1] + (month == 2 && year % 4 == 0);
-}
-
-static unsigned year_days(unsigned year)
-{
-    return 365U + (year % 4 == 0);
+    return __HAL_RCC_GET_FLAG(RCC_FLAG_LSERDY) &&
+           __HAL_RCC_GET_RTC_SOURCE() == RCC_RTCCLKSOURCE_LSE &&
+           (RCC->BDCR & RCC_BDCR_RTCEN);
 }
 
 static HAL_StatusTypeDef wait_write(void)
 {
     uint32_t start = HAL_GetTick();
     while (!(RTC->CRL & RTC_CRL_RTOFF)) {
-        if (HAL_GetTick() - start >= 1000U) return HAL_TIMEOUT;
+        if (!clock_available()) return HAL_ERROR;
+        if (HAL_GetTick() - start >= RTC_WRITE_TIMEOUT_MS) return HAL_TIMEOUT;
     }
     return HAL_OK;
 }
 
 HAL_StatusTypeDef WatchRTC_Set(const WatchDateTime *t)
 {
-    if (!ready || !t || t->year < 2000 || t->year > 2099 ||
-        t->month < 1 || t->month > 12 || t->day < 1 ||
-        t->day > month_days(t->year, t->month) ||
-        t->hour > 23 || t->minute > 59 || t->second > 59) return HAL_ERROR;
+    uint32_t seconds;
+    if (!ready || !clock_available() || !WatchCalendar_Encode(t, &seconds)) return HAL_ERROR;
 
-    uint32_t days = t->day - 1U;
-    for (unsigned y = 2000; y < t->year; ++y) days += year_days(y);
-    for (unsigned m = 1; m < t->month; ++m) days += month_days(t->year, m);
-    uint32_t seconds = days * DAY_SECONDS + t->hour * 3600U +
-                       t->minute * 60U + t->second;
-
-    if (wait_write() != HAL_OK) return HAL_TIMEOUT;
+    HAL_StatusTypeDef status = wait_write();
+    if (status != HAL_OK) return status;
     __HAL_RTC_WRITEPROTECTION_DISABLE(&clock_handle);
     RTC->CNTH = seconds >> 16;
     RTC->CNTL = seconds & 0xffffU;
     __HAL_RTC_WRITEPROTECTION_ENABLE(&clock_handle);
-    if (wait_write() != HAL_OK) return HAL_TIMEOUT;
+    status = wait_write();
+    if (status != HAL_OK) return status;
+    if (!clock_available()) return HAL_ERROR;
+    uint32_t actual = read_counter();
+    if (actual != seconds && actual != seconds + 1U) return HAL_ERROR;
     sampled = 0;
     invalid_time = 0;
     HAL_RTCEx_BKUPWrite(&clock_handle, RTC_BKP_DR1, RTC_MAGIC);
@@ -76,11 +70,8 @@ HAL_StatusTypeDef WatchRTC_Set(const WatchDateTime *t)
 
 HAL_StatusTypeDef WatchRTC_Get(WatchDateTime *t)
 {
-    if (!ready || !t) return HAL_ERROR;
     invalid_time = 0;
-    if (!__HAL_RCC_GET_FLAG(RCC_FLAG_LSERDY) ||
-        __HAL_RCC_GET_RTC_SOURCE() != RCC_RTCCLKSOURCE_LSE ||
-        !(RCC->BDCR & RCC_BDCR_RTCEN)) return HAL_ERROR;
+    if (!ready || !t || !clock_available()) return HAL_ERROR;
 
     uint32_t seconds = read_counter();
     uint32_t now = HAL_GetTick();
@@ -92,23 +83,11 @@ HAL_StatusTypeDef WatchRTC_Get(WatchDateTime *t)
     } else if (now - last_change >= 3000U) {
         return HAL_TIMEOUT;
     }
-    uint32_t days = seconds / DAY_SECONDS;
-    if (days >= 36525U) {
+    if (!WatchCalendar_Decode(seconds, t)) {
         invalid_time = 1;
         return HAL_ERROR;
     }
 
-    unsigned y = 2000, m = 1;
-    while (days >= year_days(y)) {
-        days -= year_days(y);
-        ++y;
-    }
-    while (days >= month_days(y, m)) {
-        days -= month_days(y, m);
-        ++m;
-    }
-    *t = (WatchDateTime){y, m, days + 1, seconds / 3600U % 24U,
-                         seconds / 60U % 60U, seconds % 60U};
     return HAL_OK;
 }
 
@@ -123,9 +102,9 @@ static HAL_StatusTypeDef seed_clock(void)
     unsigned m = 1;
     while (m <= 12 && memcmp(months + 3 * (m - 1), __DATE__, 3)) ++m;
     WatchDateTime t = {
-        100 * two_digits(__DATE__ + 7) + two_digits(__DATE__ + 9),
-        m, two_digits(__DATE__ + 4), two_digits(__TIME__),
-        two_digits(__TIME__ + 3), two_digits(__TIME__ + 6)
+        (uint16_t)(100 * two_digits(__DATE__ + 7) + two_digits(__DATE__ + 9)),
+        (uint8_t)m, (uint8_t)two_digits(__DATE__ + 4), (uint8_t)two_digits(__TIME__),
+        (uint8_t)two_digits(__TIME__ + 3), (uint8_t)two_digits(__TIME__ + 6)
     };
     return WatchRTC_Set(&t);
 }

@@ -48,6 +48,9 @@ def check(database):
         return re.sub(r"/\*.*?\*/|//[^\n]*", "", read(path), flags=re.S)
 
     header = code("Core/Inc/main.h")
+    require(re.search(r"\bhpcd_USB_FS\.Init\.speed\s*=\s*PCD_SPEED_FULL\s*;",
+                      code("USB_DEVICE/Target/usbd_conf.c")),
+            "CDC RX buffer requires full-speed USB")
     for pin, label in pins.items():
         for suffix, value in (("Pin", "GPIO_PIN_" + pin[2:]), ("GPIO_Port", "GPIO" + pin[1])):
             macro = label + "_" + suffix

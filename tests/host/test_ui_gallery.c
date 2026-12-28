@@ -1,0 +1,160 @@
+#include "OLED_PixelStore.h"
+#include "OLED_Text.h"
+#include "UIIcons.h"
+#include "UIMainMenu.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
+#define PIXEL(x, y) OLED_GetPixel((int16_t)(x), (int16_t)(y))
+
+static const char *const labels[] = {"Watch", "Gallery", "Games", "Tools", "Settings", "System"};
+static const UIIconId ids[] = {UI_ICON_WATCH, UI_ICON_GALLERY, UI_ICON_GAMES, UI_ICON_TOOLS,
+                               UI_ICON_SETTINGS, UI_ICON_SYSTEM};
+
+static unsigned count(int x, int y, int w, int h)
+{
+    unsigned lit = 0;
+    for (int dy = 0; dy < h; ++dy)
+        for (int dx = 0; dx < w; ++dx) lit += PIXEL(x + dx, y + dy);
+    return lit;
+}
+
+static void capture(uint8_t image[24][24], int x, int y, unsigned size)
+{
+    for (unsigned row = 0; row < size; ++row)
+        for (unsigned col = 0; col < size; ++col)
+            image[row][col] = PIXEL(x + (int)col, y + (int)row);
+}
+
+static void compare(uint8_t image[24][24], int x, int y, unsigned size, bool inverted)
+{
+    for (unsigned row = 0; row < size; ++row)
+        for (unsigned col = 0; col < size; ++col)
+            CHECK(PIXEL(x + (int)col, y + (int)row) == (image[row][col] != inverted));
+}
+
+static void icon_matches(UIIconId id, unsigned size, int x, int y, bool inverted)
+{
+    static uint8_t reference[24][24], frame[OLED_PAGE_NUM][OLED_WIDTH];
+    memcpy(frame, oled_pixel_store.pages, sizeof frame);
+    OLED_Clear();
+    CHECK(UIIcon_Draw(id, (UIIconSize)size, 0, 0, false));
+    capture(reference, 0, 0, size);
+    memcpy(oled_pixel_store.pages, frame, sizeof frame);
+    compare(reference, x, y, size, inverted);
+}
+
+int main(int argc, char **argv)
+{
+    static uint8_t blank[OLED_PAGE_NUM][OLED_WIDTH], image[24][24];
+    CHECK(argc == 2);
+    memset(oled_pixel_store.before, 0xa5, sizeof oled_pixel_store.before);
+    memset(oled_pixel_store.after, 0x5a, sizeof oled_pixel_store.after);
+
+    const MenuDef *menu = UIMainMenu_Definition();
+    MenuCursor cursor = {0, 0};
+    switch (atoi(argv[1])) {
+    case 1:
+        for (unsigned id = 0; id < UI_ICON_COUNT; ++id)
+            for (unsigned size = 16; size <= 24; size += 8) {
+                OLED_Clear();
+                CHECK(UIIcon_Draw((UIIconId)id, (UIIconSize)size, 14, 5, false));
+                unsigned ink = count(14, 5, (int)size, (int)size);
+                CHECK(ink > size && ink < (size * size * 3U) / 4U);
+                CHECK(count(0, 0, 128, 64) == ink);
+                capture(image, 14, 5, size);
+                OLED_Fill();
+                CHECK(UIIcon_Draw((UIIconId)id, (UIIconSize)size, 14, 5, true));
+                compare(image, 14, 5, size, true);
+                CHECK(PIXEL(13, 5) && PIXEL(14, 4));
+            }
+        break;
+    case 2:
+        OLED_Clear();
+        CHECK(!UIIcon_Draw((UIIconId)-1, UI_ICON_MAIN, 0, 0, false));
+        CHECK(!UIIcon_Draw(UI_ICON_COUNT, UI_ICON_MAIN, 0, 0, false));
+        CHECK(!UIIcon_Draw(UI_ICON_WATCH, (UIIconSize)0, 0, 0, false));
+        CHECK(!UIIcon_Draw(UI_ICON_WATCH, (UIIconSize)32, 0, 0, false));
+        CHECK(!UIDecoration_Draw(UI_DECOR_COUNT, 0, 0, false));
+        CHECK(!UIMainMenu_Draw(NULL));
+        CHECK(!UIMainMenu_Draw(&(MenuCursor){6, 0}));
+        CHECK(!UIMainMenu_DrawPreview(&cursor, (UILayout)3));
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        break;
+    case 3:
+        CHECK(UIIcon_Draw(UI_ICON_GALLERY, UI_ICON_MAIN, 0, 0, false));
+        capture(image, 0, 0, 24);
+        OLED_Clear();
+        CHECK(UIIcon_Draw(UI_ICON_GALLERY, UI_ICON_MAIN, -9, 53, false));
+        CHECK(count(0, 53, 15, 11) > 0 && count(0, 58, 15, 6) > 0);
+        for (unsigned y = 0; y < 11; ++y)
+            for (unsigned x = 0; x < 15; ++x)
+                CHECK(PIXEL((int)x, 53 + (int)y) == image[y][x + 9]);
+        CHECK(UIIcon_Draw(UI_ICON_GALLERY, UI_ICON_MAIN, INT16_MAX, INT16_MIN, false));
+        break;
+    case 4:
+        for (unsigned id = 0; id < UI_DECOR_COUNT; ++id) {
+            OLED_Clear();
+            CHECK(UIDecoration_Draw((UIDecoration)id, 9, 7, false));
+            CHECK(count(9, 7, 8, 8) > 0 && count(8, 6, 10, 10) == count(9, 7, 8, 8));
+        }
+        break;
+    case 5:
+        CHECK(menu && menu->count == 6 && menu->kind == MENU_ICONS);
+        CHECK(MenuModel_Init(menu, &cursor));
+        for (unsigned i = 0; i < 6; ++i) {
+            const MenuItem *item = MenuModel_Current(menu, &cursor);
+            CHECK(item && item->id == ids[i] && strcmp(item->label, labels[i]) == 0);
+            CHECK(UIMainMenu_DrawPreview(&cursor, UI_LAYOUT_CLASSIC));
+            CHECK(cursor.selected == i && cursor.first == 0);
+            CHECK(PIXEL(64, 3) && !PIXEL(46, 3) && PIXEL(64, 38));
+            icon_matches(ids[i], 24, 52, 9, true);
+            icon_matches(ids[(i + 5) % 6], 16, 12, 13, false);
+            icon_matches(ids[(i + 1) % 6], 16, 100, 13, false);
+            for (unsigned dot = 0; dot < 6; ++dot) {
+                int center = 34 + (int)dot * 12;
+                CHECK(PIXEL(center, 58) && PIXEL(center + 4, 58) == (dot == i));
+            }
+            int width = (int)strlen(labels[i]) * 6;
+            int left = (128 - width) / 2;
+            CHECK(count(0, 43, left, 8) == 0 && count(left + width, 43, left, 8) == 0);
+            CHECK(count(left, 43, 1, 8) > 0 && count(left + width - 6, 43, 5, 8) > 0);
+            CHECK(MenuModel_Move(menu, &cursor, 1));
+        }
+        CHECK(cursor.selected == 0);
+        break;
+    case 6: {
+        cursor.selected = 2;
+        CHECK(UIMainMenu_Draw(&cursor));
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        cursor.selected = 4;
+        CHECK(UIMainMenu_Draw(&cursor));
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) != 0);
+        cursor.selected = 2;
+        CHECK(UIMainMenu_Draw(&cursor));
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        CHECK(UIMainMenu_Draw(&cursor));
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        break;
+    }
+    case 7:
+        CHECK(UIMainMenu_DrawPreview(&cursor, UI_LAYOUT_CLASSIC));
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        CHECK(UIMainMenu_DrawPreview(&cursor, UI_LAYOUT_PLAYFUL));
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) != 0);
+        CHECK(UIMainMenu_DrawPreview(&cursor, UI_LAYOUT_FOCUS));
+        CHECK(PIXEL(64, 1) && PIXEL(64, 40) && !PIXEL(64, 41));
+        CHECK(PIXEL(39, 59) && !PIXEL(34, 59));
+        CHECK(cursor.selected == 0 && cursor.first == 0);
+        break;
+    default: return 1;
+    }
+
+    for (unsigned i = 0; i < sizeof oled_pixel_store.before; ++i) {
+        CHECK(oled_pixel_store.before[i] == 0xa5);
+        CHECK(oled_pixel_store.after[i] == 0x5a);
+    }
+    return 0;
+}

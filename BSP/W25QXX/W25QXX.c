@@ -4,6 +4,10 @@
 
 static W25QXX_Info info;
 enum { TRANSFER_TIMEOUT_MS = 10, READ_CHUNK = 256 };
+_Static_assert(W25QXX_SETTINGS_BASE >= W25QXX_WRITE_LIMIT &&
+               W25QXX_SETTINGS_BASE % W25QXX_SECTOR_SIZE == 0 &&
+               W25QXX_SETTINGS_BASE + W25QXX_SETTINGS_SLOTS * W25QXX_SECTOR_SIZE <= W25QXX_CAPACITY,
+               "Settings sector geometry");
 
 static struct {
     const uint8_t *src;
@@ -111,8 +115,6 @@ W25QXX_Result W25QXX_Read(uint32_t address, uint8_t *dst, size_t length)
 static W25QXX_Result start_write(uint32_t address, const uint8_t *src, size_t length, bool erase)
 {
     if (__get_IPSR() || !length || (!erase && !src)) return W25QXX_ERROR_PARAM;
-    if (address < W25QXX_WRITE_BASE || address >= W25QXX_WRITE_LIMIT ||
-        length > W25QXX_WRITE_LIMIT - address) return W25QXX_ERROR_RANGE;
     if (!info.recognized) return W25QXX_ERROR_DEVICE;
     if (write_job.phase != IDLE) return W25QXX_ERROR_BUSY;
     write_job.address = address;
@@ -123,15 +125,40 @@ static W25QXX_Result start_write(uint32_t address, const uint8_t *src, size_t le
     return W25QXX_PENDING;
 }
 
+static bool image_range(uint32_t address, size_t length)
+{
+    return address >= W25QXX_WRITE_BASE && address < W25QXX_WRITE_LIMIT &&
+           length <= W25QXX_WRITE_LIMIT - address;
+}
+
 W25QXX_Result W25QXX_StartProgram(uint32_t address, const uint8_t *src, size_t length)
 {
+    if (!length || !src || __get_IPSR()) return W25QXX_ERROR_PARAM;
+    if (!image_range(address, length)) return W25QXX_ERROR_RANGE;
     return start_write(address, src, length, false);
 }
 
 W25QXX_Result W25QXX_StartErase(uint32_t address)
 {
-    if (address % W25QXX_SECTOR_SIZE) return W25QXX_ERROR_PARAM;
+    if (address % W25QXX_SECTOR_SIZE || __get_IPSR()) return W25QXX_ERROR_PARAM;
+    if (!image_range(address, W25QXX_SECTOR_SIZE)) return W25QXX_ERROR_RANGE;
     return start_write(address, NULL, W25QXX_SECTOR_SIZE, true);
+}
+
+W25QXX_Result W25QXX_StartSettingsProgram(unsigned slot, unsigned offset,
+                                          const uint8_t *src, size_t length)
+{
+    if (slot >= W25QXX_SETTINGS_SLOTS || offset >= W25QXX_SECTOR_SIZE ||
+        length > W25QXX_SECTOR_SIZE - offset) return W25QXX_ERROR_RANGE;
+    return start_write(W25QXX_SETTINGS_BASE + slot * W25QXX_SECTOR_SIZE + offset,
+                       src, length, false);
+}
+
+W25QXX_Result W25QXX_StartSettingsErase(unsigned slot)
+{
+    if (slot >= W25QXX_SETTINGS_SLOTS) return W25QXX_ERROR_RANGE;
+    return start_write(W25QXX_SETTINGS_BASE + slot * W25QXX_SECTOR_SIZE,
+                       NULL, W25QXX_SECTOR_SIZE, true);
 }
 
 static W25QXX_Result issue_write(void)

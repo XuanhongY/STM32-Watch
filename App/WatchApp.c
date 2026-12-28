@@ -1,9 +1,11 @@
 #include "WatchApp.h"
 #include "FlashProbe.h"
 #include "KeyInput.h"
+#include "ScreenIdle.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "OLED_Text.h"
+#include "OLED.h"
 #include "WatchFace.h"
 #include "WatchRTC.h"
 #include "WatchPages.h"
@@ -25,6 +27,17 @@ typedef struct {
 } WatchAppState;
 
 static WatchAppState app;
+static uint8_t applied_contrast;
+static bool contrast_known;
+static ScreenIdle screen_idle;
+static bool oled_dark;
+static bool oled_off_pending;
+static bool settings_requested, settings_writing;
+static bool reset_requested, reset_writing;
+bool watch_app_metrics_ready;
+#ifdef WATCH_UI_TIMING
+volatile WatchUiTiming watch_ui_timing;
+#endif
 
 void WatchApp_Wait(uint32_t ticks)
 {
@@ -40,6 +53,20 @@ void WatchApp_Wait(uint32_t ticks)
             LOG("KEY", "%lu id=%u events=%u held=%u", (unsigned long)event.timestamp_ms,
                 (unsigned)event.key_id, (unsigned)event.events, (unsigned)event.pressed_mask);
         }
+        if (!app.startup) {
+            bool was_asleep = screen_idle.sleeping;
+            if (ScreenIdle_Input(&screen_idle, HAL_GetTick(), event.pressed_mask, event.events != 0)) {
+                /* Preserve release/synchronization bookkeeping in the page gate. */
+                event.events = 0;
+                WatchPages_Event(&event);
+                if (was_asleep && !screen_idle.sleeping) {
+                    app.screen = EMPTY;
+                    WatchPages_RetryRender();
+                    return;
+                }
+                continue;
+            }
+        }
         if (!app.startup && WatchPages_Event(&event)) {
             app.screen = EMPTY;
             return;
@@ -52,6 +79,13 @@ void WatchApp_Init(void)
     Log_Init();
     app = (WatchAppState){0};
     app.startup = 1;
+    contrast_known = false;
+    screen_idle = (ScreenIdle){0};
+    oled_dark = false;
+    oled_off_pending = false;
+    settings_requested = settings_writing = false;
+    reset_requested = reset_writing = false;
+    watch_app_metrics_ready = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
@@ -63,6 +97,9 @@ static void oled_offline(void)
 {
     if (!app.oled_wait) LOG("OLED", "Offline");
     app.oled_ready = 0;
+    oled_dark = false;
+    contrast_known = false;
+    WatchPages_ContrastResult(false);
     app.oled_wait = 1;
     app.oled_failed_at = HAL_GetTick();
     app.screen = EMPTY;
@@ -77,10 +114,32 @@ static void check_oled(void)
         return;
     }
     app.oled_ready = 1;
+    oled_dark = false;
+    applied_contrast = 128;
+    contrast_known = true;
     app.oled_wait = 0;
     app.write_failed = 0;
     app.screen = EMPTY;
     WatchPages_DisplayReset();
+}
+
+static void service_screen_off(void)
+{
+    uint32_t now = HAL_GetTick();
+    bool newly_due = ScreenIdle_Timeout(&screen_idle, now, WatchPages_ScreenOffSeconds());
+    if (!screen_idle.sleeping) {
+        oled_off_pending = false;
+        return;
+    }
+    if (!newly_due && (!oled_off_pending || now - app.oled_failed_at < 1000U)) return;
+
+    if (OLED_DisplayOff() == HAL_OK) {
+        oled_dark = true;
+        oled_off_pending = false;
+    } else {
+        oled_offline();
+        oled_off_pending = true;
+    }
 }
 
 static void read_clock(WatchDateTime *now)
@@ -109,11 +168,50 @@ static void read_clock(WatchDateTime *now)
     }
 }
 
+WatchTimeResult WatchApp_ReadTime(WatchDateTime *time)
+{
+    HAL_StatusTypeDef status = WatchRTC_Get(time);
+    if (status != HAL_OK && !WatchRTC_TimeInvalid()) return WATCH_TIME_UNAVAILABLE;
+    /* An explicit read can observe recovery before the scheduled reprobe. */
+    app.rtc_ready = 1;
+    app.rtc_wait = 0;
+    return status == HAL_OK ? WATCH_TIME_VALID : WATCH_TIME_OUT_OF_RANGE;
+}
+
+bool WatchApp_CommitTime(const WatchDateTime *time)
+{
+    if (WatchRTC_Set(time) != HAL_OK) return false;
+    app.rtc_ready = 1;
+    app.rtc_wait = 0;
+    app.screen = EMPTY;
+    return true;
+}
+
 static void display_failed(void)
 {
     app.screen = EMPTY;
     if (app.write_failed) oled_offline();
     app.write_failed = 1;
+}
+
+static void flush_page(void)
+{
+#ifdef WATCH_UI_TIMING
+    uint32_t start = HAL_GetTick();
+#endif
+    HAL_StatusTypeDef status = OLED_Update();
+#ifdef WATCH_UI_TIMING
+    uint32_t elapsed = HAL_GetTick() - start;
+    watch_ui_timing.page_flush_last_ms = elapsed;
+    if (elapsed > watch_ui_timing.page_flush_max_ms) watch_ui_timing.page_flush_max_ms = elapsed;
+    if (status != HAL_OK) ++watch_ui_timing.page_flush_failures;
+#endif
+    if (status == HAL_OK) {
+        app.write_failed = 0;
+    } else {
+        display_failed();
+        WatchPages_RetryRender();
+    }
 }
 
 static void update_screen(const WatchDateTime *now)
@@ -142,6 +240,47 @@ static void update_screen(const WatchDateTime *now)
     }
 }
 
+void WatchApp_SettingsChanged(void)
+{
+    settings_requested = true;
+    WatchPages_SettingsStatus(SETTINGS_SAVING);
+}
+
+void WatchApp_RequestReset(void)
+{
+    reset_requested = true;
+}
+
+static void service_settings(void)
+{
+    W25QXX_Result result;
+    if (settings_writing) {
+        result = SettingsStore_Poll();
+    } else if (settings_requested) {
+        settings_requested = false;
+        result = SettingsStore_Save(WatchPages_ConfirmedSettings());
+    } else if (reset_requested) {
+        reset_requested = false;
+        reset_writing = true;
+        result = SettingsStore_Reset();
+    } else {
+        return;
+    }
+    settings_writing = result == W25QXX_PENDING;
+    if (reset_writing && !settings_writing) {
+        reset_writing = false;
+        if (result == W25QXX_OK) {
+            WatchPages_RestoreSettings(SettingsStore_Defaults());
+            WatchPages_SettingsStatus(SETTINGS_STORED);
+        }
+        WatchPages_ResetResult(result == W25QXX_OK);
+        return;
+    }
+    if (!settings_writing && result != W25QXX_OK) LOG("SET", "Save failed %d", (int)result);
+    if (!settings_writing && !settings_requested)
+        WatchPages_SettingsStatus(result == W25QXX_OK ? SETTINGS_STORED : SETTINGS_RAM_ONLY);
+}
+
 uint32_t WatchApp_Step(void)
 {
     if (app.startup == 1) {
@@ -149,8 +288,19 @@ uint32_t WatchApp_Step(void)
         return 2000U;
     }
     if (app.startup == 2) {
-        app.startup = 0;
+        app.startup = 3;
         FlashProbe_Run();
+        screen_idle.last_activity_ms = HAL_GetTick();
+    }
+    if (app.startup == 3) {
+        WatchSettings saved;
+        W25QXX_Result result = SettingsStore_Load(&saved);
+        if (result == W25QXX_ERROR_BUSY && HAL_GetTick() - screen_idle.last_activity_ms < 500U)
+            return 10U;
+        if (result == W25QXX_OK) WatchPages_RestoreSettings(saved);
+        else WatchPages_SettingsStatus(SETTINGS_RAM_ONLY);
+        app.startup = 0;
+        screen_idle.last_activity_ms = HAL_GetTick();
     }
     static uint32_t last_monitor;
     uint32_t tick = xTaskGetTickCount();
@@ -159,27 +309,44 @@ uint32_t WatchApp_Step(void)
         key_diag.app_stack_min_words = uxTaskGetStackHighWaterMark(NULL);
         key_diag.heap_free_bytes = xPortGetFreeHeapSize();
         key_diag.heap_min_bytes = xPortGetMinimumEverFreeHeapSize();
+        watch_app_metrics_ready = true;
     }
     WatchDateTime now = {0};
-    check_oled();
+    service_screen_off();
+    if (!screen_idle.sleeping) check_oled();
+    if (!screen_idle.sleeping && app.oled_ready) {
+        uint8_t desired = (uint8_t)(((uint16_t)WatchPages_BrightnessTarget() * 255U + 50U) / 100U);
+        if (!contrast_known || applied_contrast != desired) {
+            if (OLED_SetContrast(desired) == HAL_OK) {
+                applied_contrast = desired;
+                contrast_known = true;
+            } else {
+                oled_offline();
+            }
+        }
+        if (app.oled_ready && oled_dark) {
+            if (OLED_DisplayOn() == HAL_OK) oled_dark = false;
+            else oled_offline();
+        }
+        if (app.oled_ready) WatchPages_ContrastResult(true);
+    }
     read_clock(&now);
     bool demo_active = false;
 #ifdef WATCH_GALLERY_DEMO
-    demo_active = GalleryDemo_Step(WatchPages_IsHome());
+    if (!settings_writing) demo_active = GalleryDemo_Step(WatchPages_IsHome() && !settings_requested);
 #endif
-    if (!demo_active) WatchPages_Update();
-    if (app.oled_ready) {
+    if (!demo_active) service_settings();
+    if (!screen_idle.sleeping && !demo_active && !settings_writing) WatchPages_Update();
+    if (!screen_idle.sleeping && app.oled_ready) {
         if (WatchPages_IsHome()) {
             if (app.clock != STARTING) update_screen(&now);
         } else if (WatchPages_Render()) {
-            if (OLED_Update() == HAL_OK) app.write_failed = 0;
-            else {
-                display_failed();
-                WatchPages_RetryRender();
-            }
+            flush_page();
         }
     }
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
-    return osKernelGetTickFreq() / (demo_active || WatchPages_HasWork() ? 100U : 10U);
+    return osKernelGetTickFreq() /
+        (demo_active || settings_writing || settings_requested || reset_requested ||
+         (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
 }

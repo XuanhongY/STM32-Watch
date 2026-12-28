@@ -79,20 +79,37 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
+    App/SystemMetrics.c
+    App/Pages/UISystem.c
+    App/ScreenIdle.c
     App/KeyInput.c
     App/FlashProbe.c
     App/Pages/WatchPages.c
     App/Pages/GalleryDemo.c
     BSP/W25QXX/W25QXX.c
     Components/Resource/ImageStore.c
+    Components/Resource/CRC32.c
+    Components/Resource/SettingsStore.c
     Components/PageManager/PageManager.c
+    Components/MenuModel/MenuModel.c
+    Components/ValueEditor/ValueEditor.c
+    App/Pages/UIEvent.c
+    App/Pages/UIWidgets.c
+    App/Pages/UIBrightness.c
+    App/Pages/UIScreenOff.c
+    App/Pages/DateTimeEditor.c
+    App/Pages/UIDateTime.c
+    App/Pages/UIIcons.c
+    App/Pages/UIMainMenu.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
+    BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
     BSP/RTC/WatchRTC.c
+    Components/WatchCalendar/WatchCalendar.c
     Components/WatchFace/WatchFace.c
 )
 
@@ -103,14 +120,27 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages
     Components/Resource
     Components/PageManager
+    Components/MenuModel
+    Components/ValueEditor
     Components/Button
     Components/Log
     BSP/Key
     BSP/W25QXX
     BSP/OLED
     BSP/RTC
+    Components/WatchCalendar
     Components/WatchFace
+    "${CMAKE_CURRENT_BINARY_DIR}"
 )
+
+set(watch_version_header "${CMAKE_CURRENT_BINARY_DIR}/WatchVersion.h")
+add_custom_target(watch_version
+    COMMAND "${CMAKE_COMMAND}" "-Droot=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-Doutput=${watch_version_header}" "-Dbuild=$<CONFIG>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WatchVersion.cmake"
+    BYPRODUCTS "${watch_version_header}"
+    VERBATIM)
+add_dependencies(${CMAKE_PROJECT_NAME} watch_version)
 
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
@@ -118,6 +148,10 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 option(WATCH_GALLERY_DEMO "Build the debugger-armed Gallery sample installer" OFF)
+option(WATCH_UI_TIMING "Record menu rendering and non-Home OLED flush diagnostics" ON)
+if(WATCH_UI_TIMING)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE WATCH_UI_TIMING=1)
+endif()
 if(WATCH_GALLERY_DEMO)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(gallery_header "${CMAKE_CURRENT_BINARY_DIR}/gallery_picture.h")

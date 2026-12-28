@@ -1,9 +1,7 @@
-#include "OLED_GFX.h"
+#include "OLED.h"
+#include "OLED_PixelStore.h"
 #include "i2c.h"
-#include <string.h>
-
-/* SH1106 每页 8 行，每字节对应同一列的 8 个像素。 */
-static uint8_t oled_buffer[OLED_PAGE_NUM][OLED_WIDTH];
+#include <stddef.h>
 
 static HAL_StatusTypeDef OLED_WriteCmd(uint8_t cmd)
 {
@@ -30,36 +28,6 @@ static HAL_StatusTypeDef OLED_SetCursor(uint8_t page, uint8_t x)
         return status;
 
     return OLED_WriteCmd(0x10U | (col >> 4));
-}
-
-void OLED_Clear(void)
-{
-    memset(oled_buffer, 0, sizeof oled_buffer);
-}
-
-void OLED_Fill(void)
-{
-    memset(oled_buffer, 0xFF, sizeof oled_buffer);
-}
-
-bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH])
-{
-    if (page >= OLED_PAGE_NUM || !data) return false;
-    memcpy(oled_buffer[page], data, OLED_WIDTH);
-    return true;
-}
-
-void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color)
-{
-    if (x >= OLED_WIDTH || y >= OLED_HEIGHT)
-        return;
-
-    uint8_t *pixel = &oled_buffer[y / 8U][x];
-    uint8_t mask = (uint8_t)(1U << (y % 8U));
-    if (color)
-        *pixel |= mask;
-    else
-        *pixel &= (uint8_t)~mask;
 }
 
 HAL_StatusTypeDef OLED_DisplayOn(void)
@@ -102,7 +70,7 @@ HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
         if (status != HAL_OK)
             return status;
 
-        status = OLED_WriteData(&oled_buffer[page][x], (uint16_t)(right - x));
+        status = OLED_WriteData(&oled_pixel_store.pages[page][x], (uint16_t)(right - x));
         if (status != HAL_OK)
             return status;
     }
@@ -150,15 +118,4 @@ HAL_StatusTypeDef OLED_Init(void)
         return status;
 
     return OLED_DisplayOn();
-}
-
-void OLED_InvertArea(int16_t x, int16_t y, int16_t w, int16_t h)
-{
-    if (w <= 0 || h <= 0) return;
-    for (int32_t row = y < 0 ? 0 : y; row < y + h && row < (int32_t)OLED_HEIGHT; ++row)
-    {
-        uint8_t mask = (uint8_t)(1U << (row % 8));
-        for (int32_t col = x < 0 ? 0 : x; col < x + w && col < (int32_t)OLED_WIDTH; ++col)
-            oled_buffer[row / 8][col] ^= mask;
-    }
 }

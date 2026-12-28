@@ -234,7 +234,11 @@ SECTIONS
     . = . + _Min_Heap_Size;
     . = . + _Min_Stack_Size;
     . = ALIGN(8);
+    __watch_ram_used = ABSOLUTE(. - ORIGIN(RAM));
   } >RAM
+  __watch_flash_used = ABSOLUTE(__data_source_end - ORIGIN(FLASH));
+  __watch_flash_capacity = LENGTH(FLASH);
+  __watch_ram_capacity = LENGTH(RAM);
 
 
 
