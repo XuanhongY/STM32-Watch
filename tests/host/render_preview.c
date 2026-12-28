@@ -4,6 +4,7 @@
 #include "UIMainMenu.h"
 #include "UIWidgets.h"
 #include "UIBrightness.h"
+#include "UIScreenOff.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -149,6 +150,16 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 3 && strcmp(argv[2], "--screen-off") == 0) {
+        static const uint16_t values[] = {5, 30, 120, 0};
+        static const char *const names[] = {"screen-off-005", "screen-off-030",
+                                           "screen-off-120", "screen-off-never"};
+        for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i) {
+            UIScreenOff_Draw(values[i]);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
     if (argc == 3 && strcmp(argv[2], "--brightness") == 0) {
         static const uint8_t levels[] = {5, 25, 50, 75, 100};
         for (unsigned i = 0; i < sizeof levels / sizeof levels[0]; ++i) {

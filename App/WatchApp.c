@@ -1,6 +1,7 @@
 #include "WatchApp.h"
 #include "FlashProbe.h"
 #include "KeyInput.h"
+#include "ScreenIdle.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "OLED_Text.h"
@@ -28,6 +29,9 @@ typedef struct {
 static WatchAppState app;
 static uint8_t applied_contrast;
 static bool contrast_known;
+static ScreenIdle screen_idle;
+static bool oled_dark;
+static bool oled_off_pending;
 #ifdef WATCH_UI_TIMING
 volatile WatchUiTiming watch_ui_timing;
 #endif
@@ -46,6 +50,20 @@ void WatchApp_Wait(uint32_t ticks)
             LOG("KEY", "%lu id=%u events=%u held=%u", (unsigned long)event.timestamp_ms,
                 (unsigned)event.key_id, (unsigned)event.events, (unsigned)event.pressed_mask);
         }
+        if (!app.startup) {
+            bool was_asleep = screen_idle.sleeping;
+            if (ScreenIdle_Input(&screen_idle, HAL_GetTick(), event.pressed_mask, event.events != 0)) {
+                /* Preserve release/synchronization bookkeeping in the page gate. */
+                event.events = 0;
+                WatchPages_Event(&event);
+                if (was_asleep && !screen_idle.sleeping) {
+                    app.screen = EMPTY;
+                    WatchPages_RetryRender();
+                    return;
+                }
+                continue;
+            }
+        }
         if (!app.startup && WatchPages_Event(&event)) {
             app.screen = EMPTY;
             return;
@@ -59,6 +77,9 @@ void WatchApp_Init(void)
     app = (WatchAppState){0};
     app.startup = 1;
     contrast_known = false;
+    screen_idle = (ScreenIdle){0};
+    oled_dark = false;
+    oled_off_pending = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
@@ -70,6 +91,7 @@ static void oled_offline(void)
 {
     if (!app.oled_wait) LOG("OLED", "Offline");
     app.oled_ready = 0;
+    oled_dark = false;
     contrast_known = false;
     WatchPages_ContrastResult(false);
     app.oled_wait = 1;
@@ -86,12 +108,32 @@ static void check_oled(void)
         return;
     }
     app.oled_ready = 1;
+    oled_dark = false;
     applied_contrast = 128;
     contrast_known = true;
     app.oled_wait = 0;
     app.write_failed = 0;
     app.screen = EMPTY;
     WatchPages_DisplayReset();
+}
+
+static void service_screen_off(void)
+{
+    uint32_t now = HAL_GetTick();
+    bool newly_due = ScreenIdle_Timeout(&screen_idle, now, WatchPages_ScreenOffSeconds());
+    if (!screen_idle.sleeping) {
+        oled_off_pending = false;
+        return;
+    }
+    if (!newly_due && (!oled_off_pending || now - app.oled_failed_at < 1000U)) return;
+
+    if (OLED_DisplayOff() == HAL_OK) {
+        oled_dark = true;
+        oled_off_pending = false;
+    } else {
+        oled_offline();
+        oled_off_pending = true;
+    }
 }
 
 static void read_clock(WatchDateTime *now)
@@ -182,6 +224,7 @@ uint32_t WatchApp_Step(void)
     if (app.startup == 2) {
         app.startup = 0;
         FlashProbe_Run();
+        screen_idle.last_activity_ms = HAL_GetTick();
     }
     static uint32_t last_monitor;
     uint32_t tick = xTaskGetTickCount();
@@ -192,8 +235,9 @@ uint32_t WatchApp_Step(void)
         key_diag.heap_min_bytes = xPortGetMinimumEverFreeHeapSize();
     }
     WatchDateTime now = {0};
-    check_oled();
-    if (app.oled_ready) {
+    service_screen_off();
+    if (!screen_idle.sleeping) check_oled();
+    if (!screen_idle.sleeping && app.oled_ready) {
         uint8_t desired = (uint8_t)(((uint16_t)WatchPages_BrightnessTarget() * 255U + 50U) / 100U);
         if (!contrast_known || applied_contrast != desired) {
             if (OLED_SetContrast(desired) == HAL_OK) {
@@ -203,6 +247,10 @@ uint32_t WatchApp_Step(void)
                 oled_offline();
             }
         }
+        if (app.oled_ready && oled_dark) {
+            if (OLED_DisplayOn() == HAL_OK) oled_dark = false;
+            else oled_offline();
+        }
         if (app.oled_ready) WatchPages_ContrastResult(true);
     }
     read_clock(&now);
@@ -210,8 +258,8 @@ uint32_t WatchApp_Step(void)
 #ifdef WATCH_GALLERY_DEMO
     demo_active = GalleryDemo_Step(WatchPages_IsHome());
 #endif
-    if (!demo_active) WatchPages_Update();
-    if (app.oled_ready) {
+    if (!screen_idle.sleeping && !demo_active) WatchPages_Update();
+    if (!screen_idle.sleeping && app.oled_ready) {
         if (WatchPages_IsHome()) {
             if (app.clock != STARTING) update_screen(&now);
         } else if (WatchPages_Render()) {
@@ -220,5 +268,6 @@ uint32_t WatchApp_Step(void)
     }
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
-    return osKernelGetTickFreq() / (demo_active || WatchPages_HasWork() ? 100U : 10U);
+    return osKernelGetTickFreq() /
+        (demo_active || (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
 }

@@ -11,6 +11,7 @@ void WatchPages_DisplayReset(void); /* OLED_Init cleared RAM and hardware */
 void WatchPages_RetryRender(void);
 bool WatchPages_HasWork(void);
 uint8_t WatchPages_BrightnessTarget(void);
+uint16_t WatchPages_ScreenOffSeconds(void);
 void WatchPages_ContrastResult(bool applied);
 
 #endif

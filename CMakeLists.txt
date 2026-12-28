@@ -79,6 +79,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
+    App/ScreenIdle.c
     App/KeyInput.c
     App/FlashProbe.c
     App/Pages/WatchPages.c
@@ -91,6 +92,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages/UIEvent.c
     App/Pages/UIWidgets.c
     App/Pages/UIBrightness.c
+    App/Pages/UIScreenOff.c
     App/Pages/UIIcons.c
     App/Pages/UIMainMenu.c
     Components/Button/Button.c

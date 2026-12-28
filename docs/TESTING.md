@@ -289,3 +289,22 @@ ValueEditor 的初步实现位于 Components/ValueEditor。已增加负步长、
 | HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
 
 INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。
+
+## Phase 3B 自动熄屏与按键唤醒
+
+Phase 3A 已封存为 `d8573a0`。本轮 Host Debug 196/196，包含六张既有 Golden，标准 Firmware Debug 增量构建通过。相对 Phase 3A，Flash 50008 B（增加 1124 B），静态 SRAM 18576 B（增加 32 B）。用户确认本阶段实板功能验收通过。实板功耗、显示恢复时序及栈水位保留 PENDING。用户未单独报告 OLED 总线故障注入，HUI-28 保留 PENDING。封存复核 Host Debug / Release 各 196/196（含六张 Golden），Firmware Debug / Release 通过，静态分析各 29/29。
+
+纯 C 的 ScreenIdle 覆盖 5 秒边界、按键活动重置、Never、持续按住、回绕和直至全键释放的事件隔离。INPUT-037～041 验证默认超时、熄屏后暂停刷新、关屏失败限频重试、开屏失败重初始化、Never、取消和亮度编辑状态恢复。INPUT-022 同时验证唤醒后 Gallery 保持图片，首个按键不会翻图。Host 输出模拟数据，与实板测量分开记录。
+
+实板使用 `build/Debug/Watch.elf`。以下用例等待验收。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-23 | 进入 Screen Off，先改为 5s 后长按取消，再次修改并短按 OK | 取消保持默认 30s，确认后列表显示 5s，返回保留选中项 | 用户确认功能通过 |
+| HUI-24 | 设为 5s 后静置，再选择 Never 静置超过 120 秒 | 5s 时熄屏，Never 持续显示 | 用户确认功能通过 |
+| HUI-25 | 临近超时持续按住任一键，释放后静置 | 按住期间保持点亮，释放后重新计时 | 用户确认功能通过 |
+| HUI-26 | 熄屏后长按 OK，再按住方向键，逐个释放 | 仅点亮屏幕，整组按键不触发返回或调整。全部释放后下一次按键正常 | 用户确认功能通过 |
+| HUI-27 | 分别在表盘、Brightness 编辑和 Gallery 熄屏后唤醒 | 表盘显示当前时间，编辑值和亮度保留，Gallery 保持原图 | 用户确认功能通过 |
+| HUI-28 | 在受控条件下注入 OLED 开关命令失败并恢复总线 | 关屏失败只重试关闭命令，开屏失败恢复后重画。确认无误操作 | PENDING |
+
+预览导出命令为 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3b-preview --screen-off`。输出包括原始显存、原图、6 倍单图及总览，四档为 5s、30s、120s、Never。

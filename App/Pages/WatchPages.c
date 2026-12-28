@@ -5,6 +5,7 @@
 #include "UIIcons.h"
 #include "UIWidgets.h"
 #include "UIBrightness.h"
+#include "UIScreenOff.h"
 #include "ValueEditor.h"
 #include "PageManager.h"
 #include "ImageStore.h"
@@ -30,6 +31,9 @@ static bool settings_detail_render(void);
 static void brightness_enter(void);
 static void brightness_event(const void *event);
 static bool brightness_render(void);
+static void screen_off_enter(void);
+static void screen_off_event(const void *event);
+static bool screen_off_render(void);
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
@@ -43,12 +47,16 @@ static const Page settings_detail = {.enter = menu_enter, .event = placeholder_e
                                      .render = settings_detail_render};
 static const Page brightness = {.enter = brightness_enter, .event = brightness_event,
                                 .render = brightness_render};
-enum { SETTINGS_BRIGHTNESS = 2, BRIGHTNESS_DEFAULT = 50 };
+static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_event,
+                                 .render = screen_off_render};
+enum { SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3, BRIGHTNESS_DEFAULT = 50,
+       SCREEN_OFF_DEFAULT_INDEX = 3 };
+static const uint8_t timeout_seconds[] = {5, 10, 15, 30, 60, 120, 0};
 static const MenuItem settings_items[] = {
     {"Watch Face", 0, false},
     {"Date & Time", 1, false},
     {"Brightness", SETTINGS_BRIGHTNESS, false},
-    {"Screen Off", 3, false},
+    {"Screen Off", SETTINGS_SCREEN_OFF, false},
     {"System Info", 4, false}
 };
 static const MenuDef settings_menu = {
@@ -58,6 +66,8 @@ static UIEventGate gate;
 static MenuCursor menu_cursor;
 static MenuCursor settings_cursor;
 static ValueEditor brightness_editor;
+static ValueEditor screen_off_editor;
+static uint8_t screen_off_index = SCREEN_OFF_DEFAULT_INDEX;
 static uint8_t brightness_confirmed = BRIGHTNESS_DEFAULT;
 static bool contrast_applied = true;
 static bool dirty;
@@ -140,10 +150,52 @@ static void settings_event(const void *event)
 {
     UIEvent action = UIEvent_Map(event);
     if (action == UI_EVENT_BACK) PageManager_Pop(&pages);
-    else if (action == UI_EVENT_CONFIRM)
-        PageManager_Push(&pages, settings_cursor.selected == SETTINGS_BRIGHTNESS
-                         ? &brightness : &settings_detail);
+    else if (action == UI_EVENT_CONFIRM) {
+        const Page *target = &settings_detail;
+        if (settings_cursor.selected == SETTINGS_BRIGHTNESS) target = &brightness;
+        if (settings_cursor.selected == SETTINGS_SCREEN_OFF) target = &screen_off;
+        PageManager_Push(&pages, target);
+    }
     else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+uint16_t WatchPages_ScreenOffSeconds(void)
+{
+    return timeout_seconds[screen_off_index];
+}
+
+static void screen_off_enter(void)
+{
+    ValueEditor_Begin(&screen_off_editor, 0, sizeof timeout_seconds - 1U, 1,
+                      screen_off_index, VALUE_CLAMP);
+    dirty = true;
+}
+
+static void screen_off_event(const void *event)
+{
+    const KeyEvent_t *key = event;
+    UIEvent action = UIEvent_Map(key);
+    int32_t value;
+    if (action == UI_EVENT_BACK) {
+        if (ValueEditor_Cancel(&screen_off_editor, &value)) PageManager_Pop(&pages);
+    } else if (action == UI_EVENT_CONFIRM) {
+        if (ValueEditor_Confirm(&screen_off_editor, &value)) {
+            screen_off_index = (uint8_t)value;
+            PageManager_Pop(&pages);
+        }
+    } else if (short_press(key) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
+        if (key->key_id == KEY_ID_UP && ValueEditor_Increase(&screen_off_editor)) dirty = true;
+        if (key->key_id == KEY_ID_DOWN && ValueEditor_Decrease(&screen_off_editor)) dirty = true;
+    }
+}
+
+static bool screen_off_render(void)
+{
+    int32_t value;
+    if (!dirty || !ValueEditor_GetValue(&screen_off_editor, &value)) return false;
+    UIScreenOff_Draw(timeout_seconds[value]);
+    dirty = false;
+    return true;
 }
 
 static void brightness_enter(void)
@@ -208,6 +260,16 @@ static bool settings_render(void)
             int16_t value_x = (int16_t)(110 - digits * OLED_CHAR_WIDTH);
             OLED_DrawUInt(value_x, (int16_t)(UI_ROW_HEIGHT * row + 4), brightness_confirmed, 1, color);
             OLED_DrawChar(110, (int16_t)(UI_ROW_HEIGHT * row + 4), '%', color);
+        } else if (index_in_menu == SETTINGS_SCREEN_OFF) {
+            uint8_t color = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;
+            int16_t y = (int16_t)(UI_ROW_HEIGHT * row + 4);
+            uint16_t seconds = WatchPages_ScreenOffSeconds();
+            if (!seconds) OLED_DrawString(86, y, "Never", color);
+            else {
+                int digits = seconds >= 100 ? 3 : (seconds >= 10 ? 2 : 1);
+                OLED_DrawUInt((int16_t)(110 - digits * OLED_CHAR_WIDTH), y, seconds, 1, color);
+                OLED_DrawChar(110, y, 's', color);
+            }
         }
     }
     dirty = false;
@@ -323,6 +385,8 @@ void WatchPages_Init(void)
     MenuModel_Init(&settings_menu, &settings_cursor);
     brightness_confirmed = BRIGHTNESS_DEFAULT;
     brightness_editor = (ValueEditor){0};
+    screen_off_index = SCREEN_OFF_DEFAULT_INDEX;
+    screen_off_editor = (ValueEditor){0};
     contrast_applied = true;
     gate = (UIEventGate){0};
     PageManager_Init(&pages, &home);

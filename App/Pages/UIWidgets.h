@@ -27,5 +27,6 @@ void UI_DrawPageIndicatorSpaced(int16_t y, uint8_t count, uint8_t selected, uint
 void UI_DrawListItem(int16_t y, const char *label, bool selected);
 void UI_DrawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
                         int32_t minimum, int32_t maximum, int32_t value);
+void UI_DrawLargeNumber(uint8_t value, bool percent_suffix, int16_t right, int16_t top);
 
 #endif

@@ -8,6 +8,9 @@ add_executable(test_value_editor test_value_editor.c ../../Components/ValueEdito
 target_include_directories(test_value_editor PRIVATE ../../Components/ValueEditor)
 set_target_properties(test_value_editor PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 add_test(NAME ValueEditor COMMAND test_value_editor)
+add_executable(test_screen_idle test_screen_idle.c ../../App/ScreenIdle.c)
+target_include_directories(test_screen_idle PRIVATE ../../App)
+add_test(NAME ScreenIdle COMMAND test_screen_idle)
 set(button_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../Components/Button")
 set(flash_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../BSP/W25QXX")
 set(resource_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../Components/Resource")
@@ -18,7 +21,7 @@ target_include_directories(test_button PRIVATE "${button_dir}")
 target_include_directories(test_layout PRIVATE "${button_dir}" ../../App)
 add_executable(test_bsp_key test_bsp_key.c ../../BSP/Key/BSP_Key.c ../../Core/Src/gpio.c)
 target_include_directories(test_bsp_key PRIVATE mock ../../Core/Inc ../../BSP/Key)
-add_executable(test_input test_input.c ../../App/KeyInput.c ../../App/WatchApp.c
+add_executable(test_input test_input.c ../../App/KeyInput.c ../../App/WatchApp.c ../../App/ScreenIdle.c
                ../../App/Pages/UIEvent.c
                ../../BSP/Key/BSP_Key.c "${button_dir}/Button.c" ../../App/Pages/WatchPages.c
                "${page_dir}/PageManager.c" "${resource_dir}/ImageStore.c"
@@ -40,11 +43,13 @@ target_include_directories(test_ui PRIVATE ../../App ../../App/Pages ../../BSP/K
                            "${menu_dir}" "${page_dir}" "${button_dir}")
 set(oled_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../BSP/OLED")
 set(render_sources "${oled_dir}/OLED_Pixels.c" "${oled_dir}/OLED_GFX.c"
-                   "${oled_dir}/OLED_Text.c" ../../App/Pages/UIWidgets.c ../../App/Pages/UIBrightness.c)
+                   "${oled_dir}/OLED_Text.c" ../../App/Pages/UIWidgets.c ../../App/Pages/UIBrightness.c
+                   ../../App/Pages/UIScreenOff.c)
 add_executable(test_render test_render.c ${render_sources})
 add_executable(render_preview render_preview.c ${render_sources})
 set(main_menu_sources ../../App/Pages/UIIcons.c ../../App/Pages/UIMainMenu.c "${menu_dir}/MenuModel.c")
-target_sources(test_input PRIVATE ${main_menu_sources} "${oled_dir}/OLED_GFX.c" ../../App/Pages/UIWidgets.c ../../App/Pages/UIBrightness.c)
+target_sources(test_input PRIVATE ${main_menu_sources} "${oled_dir}/OLED_GFX.c" ../../App/Pages/UIWidgets.c
+               ../../App/Pages/UIBrightness.c ../../App/Pages/UIScreenOff.c)
 target_sources(test_input PRIVATE ../../Components/ValueEditor/ValueEditor.c)
 target_include_directories(test_input PRIVATE ../../Components/ValueEditor)
 target_compile_definitions(test_input PRIVATE WATCH_UI_TIMING=1)
@@ -63,7 +68,7 @@ target_include_directories(test_oled_transport PRIVATE mock ../../Core/Inc "${ol
 target_include_directories(test_render PRIVATE "${oled_dir}" "${menu_dir}" ../../App/Pages)
 target_compile_definitions(test_render PRIVATE WATCH_RENDER_TEST=1)
 target_compile_definitions(render_preview PRIVATE _CRT_SECURE_NO_WARNINGS)
-foreach(target IN ITEMS test_button test_layout test_bsp_key test_input test_flash test_image test_page
+foreach(target IN ITEMS test_screen_idle test_button test_layout test_bsp_key test_input test_flash test_image test_page
                         test_ui test_render render_preview test_oled_transport test_ui_gallery)
     set_target_properties(${target} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if(MSVC)
@@ -85,7 +90,7 @@ endfunction()
 register_cases(BTN test_button 34)
 add_test(NAME ButtonLayout COMMAND test_layout)
 register_cases(BSP test_bsp_key 11)
-register_cases(INPUT test_input 36)
+register_cases(INPUT test_input 41)
 register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
 register_cases(PAGE test_page 4)

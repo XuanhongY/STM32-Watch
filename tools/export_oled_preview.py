@@ -64,6 +64,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ui2b", action="store_true", help="Export the three PixelSoft menu variants")
     mode.add_argument("--brightness", action="store_true", help="Export five PixelSoft brightness frames")
+    mode.add_argument("--screen-off", action="store_true", help="Export four Screen Off frames")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
         parser.error("--scale must be in 2..12")
@@ -74,6 +75,8 @@ def main() -> None:
         command.append("--ui2b")
     if args.brightness:
         command.append("--brightness")
+    if args.screen_off:
+        command.append("--screen-off")
     subprocess.run(command, check=True)
 
     def export_frame(name: str) -> list[bytes]:
@@ -81,6 +84,14 @@ def main() -> None:
         write_png(args.output / f"{name}.png", frame)
         write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(frame, args.scale))
         return frame
+
+    if args.screen_off:
+        names = ("screen-off-005", "screen-off-030", "screen-off-120", "screen-off-never")
+        frames = [export_frame(name) for name in names]
+        write_png(args.output / "screen-off-overview.png",
+                  scale_rows(contact_sheet(frames, 2), args.scale))
+        print(args.output.resolve())
+        return
 
     if args.brightness:
         frames = [export_frame(f"brightness-{level:03d}") for level in (5, 25, 50, 75, 100)]
