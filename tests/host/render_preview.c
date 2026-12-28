@@ -121,6 +121,24 @@ static bool export_main_menu(const char *directory)
     return true;
 }
 
+static bool export_golden_frame(const char *directory, const char *name)
+{
+    const MenuDef *menu = UIMainMenu_Definition();
+    MenuCursor cursor;
+    if (!MenuModel_Init(menu, &cursor)) return false;
+    for (unsigned i = 0; i < menu->count; ++i) {
+        char candidate[40];
+        const MenuItem *item = MenuModel_Current(menu, &cursor);
+        if (!item) return false;
+        int n = snprintf(candidate, sizeof candidate, "menu-b-%02u-%s", i + 1, item->label);
+        if (n < 0 || (size_t)n >= sizeof candidate) return false;
+        if (strcmp(candidate, name) == 0)
+            return UIMainMenu_Draw(&cursor) && export_frame(directory, candidate);
+        if (!MenuModel_Move(menu, &cursor, 1)) return false;
+    }
+    return false;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -130,6 +148,13 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 4 && strcmp(argv[2], "--golden-frame") == 0)
+        return export_golden_frame(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
+        const MenuCursor cursor = {2, 0};
+        return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")
+            ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     if (argc == 3 && strcmp(argv[2], "--ui2b") == 0)
         return export_main_menu(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc != 2) return EXIT_FAILURE;

@@ -12,4 +12,12 @@ uint32_t WatchApp_Step(void);
 /* Consume key events until the next device step is due. */
 void WatchApp_Wait(uint32_t ticks);
 
+#ifdef WATCH_UI_TIMING
+typedef struct {
+    uint32_t menu_draw_last_ms, menu_draw_max_ms;
+    uint32_t page_flush_last_ms, page_flush_max_ms, page_flush_failures;
+} WatchUiTiming;
+extern volatile WatchUiTiming watch_ui_timing;
+#endif
+
 #endif

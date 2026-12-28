@@ -129,6 +129,23 @@ Phase 2A 提交 `b9ff648` 作为基线。ARM GCC 14.3.1 的默认 Debug 和 Rele
 
 通过 ELF 符号验证主图 432 B、侧图 192 B，净尺寸 624 B。七枚装饰净尺寸 33 B，装饰描述表 56 B，均为只读数据。新增绘图没有大局部缓冲。GCC `-fstack-usage` 报告 UIMainMenu_Draw 单帧 32 B、OLED_DrawBitmap 单帧 56 B，此数据不代表调用链深度或任务高水位。运行时栈和 OLED 实板时序为 PENDING。
 
+## UI Phase 2C · 正式页面
+
+ARM GCC 14.3.1，Phase 2B 基线 `2d60b8b`。默认开启 WATCH_UI_TIMING。
+
+| 固件 | .text | .rodata | .data | .bss | Flash | SRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| Debug | 42664 | 2200 | 484 | 16484 | 45636 | 18512 |
+| Release | 36240 | 2120 | 484 | 16480 | 39132 | 18504 |
+
+Release 相对 Phase 2B 保留单套 B 菜单的参考构建，Flash 增加 56 B，SRAM 增加 24 B，符合本阶段预算。相比裁剪菜单的 Phase 2B 默认固件，正式 Release 增加 2176 B Flash 和 24 B SRAM。24 B 包括 20 B 显示计时快照、菜单游标替换及链接对齐的净变化。Flash / SRAM 余量为 Debug 19900 / 1968 B，Release 26404 / 1976 B。
+
+DebugFull 请求 Flash 72792 B、SRAM 18512 B，比封存基线增加 3512 / 24 B。Flash 超限 7256 B，未生成该配置的可用固件。RTOS 堆和栈的真实低水位、总线耗时均待测。诊断步骤见 [HUI 验收表](TESTING.md#hui-硬件验收)。
+
+## Settings 二级导航
+
+本地 ARM GCC 14.3.1 独立构建。相对 Phase 2C，Debug 为 46168 B Flash、18512 B SRAM（+532 / 0 B），Release 为 39640 B Flash、18512 B SRAM（+508 / +8 B）。新增状态为一份 Settings 游标，静态 SRAM 净增量包含链接布局影响。DebugFull 请求 73548 B Flash，超限 8012 B。运行时水位待测。
+
 ## 复核
 
 对 Debug、DebugFull、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。

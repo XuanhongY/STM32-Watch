@@ -24,6 +24,12 @@ typedef struct {
 static const MenuLayout playful = {UI_CARD_SIZE, 3, 12, 13, 57, UI_DOT_PITCH, true};
 enum { LABEL_Y = 43 };
 
+static void centered_label(int16_t y, const char *text)
+{
+    size_t width = strlen(text) * OLED_CHAR_WIDTH;
+    OLED_DrawString((int16_t)((OLED_WIDTH - width) / 2), y, text, OLED_WHITE);
+}
+
 const MenuDef *UIMainMenu_Definition(void)
 {
     return &menu;
@@ -59,8 +65,7 @@ static bool draw(const MenuCursor *cursor, const MenuLayout *layout)
         UIDecoration_Draw(UI_DECOR_DOT, 31, 33, false);
     }
 
-    size_t label_width = strlen(item->label) * OLED_CHAR_WIDTH;
-    OLED_DrawString((int16_t)((OLED_WIDTH - label_width) / 2), LABEL_Y, item->label, OLED_WHITE);
+    centered_label(LABEL_Y, item->label);
 #ifdef WATCH_UI_LAYOUT_PREVIEW
     UI_DrawPageIndicatorSpaced(layout->indicator_y, menu.count, cursor->selected,
                                layout->indicator_pitch);
@@ -73,6 +78,24 @@ static bool draw(const MenuCursor *cursor, const MenuLayout *layout)
 bool UIMainMenu_Draw(const MenuCursor *cursor)
 {
     return draw(cursor, &playful);
+}
+
+bool UIMainMenu_DrawPlaceholder(const MenuCursor *cursor)
+{
+    const MenuItem *item = MenuModel_Current(&menu, cursor);
+    if (!item || item->id == UI_ICON_GALLERY) return false;
+    UI_DrawFeaturePlaceholder((UIIconId)item->id, item->label);
+    return true;
+}
+
+void UI_DrawFeaturePlaceholder(UIIconId icon, const char *label)
+{
+    OLED_Clear();
+    OLED_FillRoundRect(51, 1, 26, 24, UI_ROW_RADIUS, OLED_WHITE);
+    UIIcon_Draw(icon, UI_ICON_SIDE, 56, 5, true);
+    centered_label(28, label);
+    centered_label(39, "Coming soon");
+    centered_label(54, "Hold OK: Back");
 }
 
 #ifdef WATCH_UI_LAYOUT_PREVIEW

@@ -40,6 +40,9 @@ set(render_sources "${oled_dir}/OLED_Pixels.c" "${oled_dir}/OLED_GFX.c"
 add_executable(test_render test_render.c ${render_sources})
 add_executable(render_preview render_preview.c ${render_sources})
 set(main_menu_sources ../../App/Pages/UIIcons.c ../../App/Pages/UIMainMenu.c "${menu_dir}/MenuModel.c")
+target_sources(test_input PRIVATE ${main_menu_sources} "${oled_dir}/OLED_GFX.c" ../../App/Pages/UIWidgets.c)
+target_compile_definitions(test_input PRIVATE WATCH_UI_TIMING=1)
+target_include_directories(test_input PRIVATE "${menu_dir}")
 target_sources(render_preview PRIVATE ${main_menu_sources})
 add_executable(test_ui_gallery test_ui_gallery.c ${render_sources} ${main_menu_sources})
 foreach(target IN ITEMS test_ui_gallery render_preview)
@@ -76,7 +79,7 @@ endfunction()
 register_cases(BTN test_button 34)
 add_test(NAME ButtonLayout COMMAND test_layout)
 register_cases(BSP test_bsp_key 11)
-register_cases(INPUT test_input 26)
+register_cases(INPUT test_input 31)
 register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
 register_cases(PAGE test_page 4)
@@ -84,4 +87,14 @@ register_cases(UI test_ui 22)
 register_cases(RENDER test_render 13)
 register_cases(OLED test_oled_transport 2)
 register_cases(UI2B test_ui_gallery 7)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(golden_names menu-b-01-Watch menu-b-02-Gallery menu-b-03-Games
+                 menu-b-04-Tools menu-b-05-Settings menu-b-06-System)
+foreach(name IN LISTS golden_names)
+    add_test(NAME "GOLDEN-${name}" COMMAND Python3::Interpreter -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/check_ui_golden.py"
+             "$<TARGET_FILE:render_preview>"
+             "${CMAKE_CURRENT_SOURCE_DIR}/golden/pixelsoft-v1/${name}.sh1106"
+             "${CMAKE_CURRENT_BINARY_DIR}/golden-results/${name}")
+endforeach()
 set_tests_properties(INPUT-012 PROPERTIES TIMEOUT 5)

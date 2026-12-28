@@ -87,6 +87,8 @@ flowchart TD
 
 ## Gallery 与图片资源
 
+一级菜单由 WatchPages 把按键转换为操作，以单一 MenuCursor 保存选择，并通过 UIMainMenu 绘制 PixelSoft V1。占位页和 Gallery 都通过原有 PageManager 返回菜单。只有内容改变、切页或显示恢复才重绘静态菜单。从菜单回表盘时，WatchApp 作废屏幕快照，在当前 RTC 读数有效时全刷，随后恢复秒位局刷。
+
 WatchApp 独占页面栈、Flash 和 OLED。按键 FIFO → WatchPages → PageManager 将单条消息分派给顶层。Home 保留 RTC 快照和原局刷路径。Menu 和 Gallery 按需准备帧，WatchApp 按原有失败恢复策略写屏。退出 Gallery 回 Home 时重新全刷。详情见 [页面框架](UI_FRAMEWORK.md)。
 
 Gallery 通过 ImageStore 扫描头、导航候选位图和分步校验图片。页数据经 OLED_SetPage 写入私有显存，整张 CRC 正确后才刷新。图片保存采用独占的 4 KiB 槽及最后提交标记。写作业以 WatchApp 所有者调用为前提，演示固件仅接受调试器显式请求，编程和擦除轮询期间继续调度。存储契约见 [资源格式](RESOURCE_FORMAT.md)。

@@ -26,6 +26,9 @@ typedef struct {
 } WatchAppState;
 
 static WatchAppState app;
+#ifdef WATCH_UI_TIMING
+volatile WatchUiTiming watch_ui_timing;
+#endif
 
 void WatchApp_Wait(uint32_t ticks)
 {
@@ -117,6 +120,26 @@ static void display_failed(void)
     app.write_failed = 1;
 }
 
+static void flush_page(void)
+{
+#ifdef WATCH_UI_TIMING
+    uint32_t start = HAL_GetTick();
+#endif
+    HAL_StatusTypeDef status = OLED_Update();
+#ifdef WATCH_UI_TIMING
+    uint32_t elapsed = HAL_GetTick() - start;
+    watch_ui_timing.page_flush_last_ms = elapsed;
+    if (elapsed > watch_ui_timing.page_flush_max_ms) watch_ui_timing.page_flush_max_ms = elapsed;
+    if (status != HAL_OK) ++watch_ui_timing.page_flush_failures;
+#endif
+    if (status == HAL_OK) {
+        app.write_failed = 0;
+    } else {
+        display_failed();
+        WatchPages_RetryRender();
+    }
+}
+
 static void update_screen(const WatchDateTime *now)
 {
     HAL_StatusTypeDef status;
@@ -173,11 +196,7 @@ uint32_t WatchApp_Step(void)
         if (WatchPages_IsHome()) {
             if (app.clock != STARTING) update_screen(&now);
         } else if (WatchPages_Render()) {
-            if (OLED_Update() == HAL_OK) app.write_failed = 0;
-            else {
-                display_failed();
-                WatchPages_RetryRender();
-            }
+            flush_page();
         }
     }
     uint32_t busy = xTaskGetTickCount() - tick;

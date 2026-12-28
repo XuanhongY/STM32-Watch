@@ -2,7 +2,7 @@
 
 [页面架构](UI_FRAMEWORK.md) · [里程碑](ROADMAP.md)
 
-Phase 2B 增加一级菜单静态绘制和三套宿主样张。实际设备目前使用文字菜单和全屏 Gallery。一级样张用于视觉评审，二级布局留待后续业务接入。
+PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项一级菜单。Gallery 使用现有浏览页，Settings 打开四行滚动列表，其余入口使用占位页。
 
 ## 栅格与图形
 
@@ -23,7 +23,7 @@ Phase 2B 增加一级菜单静态绘制和三套宿主样张。实际设备目�
 
 ## 一级图标轮播
 
-菜单数据由 `UIMainMenu_Definition()` 提供，顺序为 Watch、Gallery、Games、Tools、Settings、System。左右邻项使用 MenuModel 的循环导航规则，从当前游标的副本计算。静态渲染只写显存。候选 B 可用 `UIMainMenu_Draw()` 绘制，A 与 C 由宿主预览参数选择。
+菜单数据由 `UIMainMenu_Definition()` 提供，顺序为 Watch、Gallery、Games、Tools、Settings、System。左右邻项使用 MenuModel 的循环导航规则，从当前游标的副本计算。静态渲染只写显存。固件使用 `UIMainMenu_Draw()` 绘制 B。A 与 C 由宿主预览参数选择。
 
 | 元素 | A · Soft Classic | B · PixelSoft Playful | C · Focus |
 |---|---|---|---|
@@ -35,6 +35,8 @@ Phase 2B 增加一级菜单静态绘制和三套宿主样张。实际设备目�
 | 装饰 | — | (34,6) 3×3 星、(88,6) 5×5 星、(31,33) 圆点 | — |
 
 选中卡片用白底和黑色主图标，侧图标为白色。Focus 把侧图标外移并下沉，集中视觉重心。Playful 固定使用三个不对称的装饰位置。
+
+冷启动默认 Watch。UP/DOWN 短按移动一项，持续按住时接收 REPEAT，PRESS 和方向键 LONG 本身不移动。OK 短按确认，长按退一级。菜单游标在 RAM 保留到重新启动。Watch、Games、Tools 和 System 使用共用占位样式，显示图标、名称、Coming soon 和返回提示。Gallery 保留短按翻图。
 
 `UIIcon_Draw(id, size, x, y, inverted)` 封装两组只读 SH1106 位图。两套图标分别设计，16 px 图标适当简化线条及开孔。布尔参数切换白色和黑色墨色，保留位图 0 位的背景。无效 ID 或尺寸返回 false 且不修改显存。装饰资源通过 `UIDecoration_Draw()` 使用原始尺寸。
 
@@ -48,7 +50,7 @@ Phase 2B 增加一级菜单静态绘制和三套宿主样张。实际设备目�
 
 16 px 行高保留字形上下各 4 px，四行视图采用无标题布局。需要标题及值列的业务可另行确定紧凑视图。
 
-新菜单 UP/DOWN 在消抖确认 PRESS 时移动一次，SHORT 不再移动。列表到端停止，移出窗口才滚动。800 ms 的 LONG 不移动，按现有默认配置首次 REPEAT 在 950 ms，随后每 150 ms 连发。OK 短按选中，长按逐级返回，恢复父菜单选中行和滚动位置。回 Home 后同次开机保留一级游标。焦点不闪烁。
+Settings 顺序为 Watch Face、Date & Time、Brightness、Screen Off、System Info。列表到端停止，移出窗口才滚动。短按 OK 打开对应占位详情。长按 OK 从详情回列表，再退回一级菜单。返回详情父页或在同一次开机中重进 Settings 时均保留选择与滚动窗口。默认 Button 配置在确认按下后 800 ms 产生 LONG，约 950 ms 产生首次 REPEAT，随后每 150 ms 连发。实际时刻受 10 ms 采样影响。
 
 ## 编辑与反馈
 

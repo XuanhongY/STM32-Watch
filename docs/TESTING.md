@@ -220,3 +220,48 @@ python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe bui
 ```
 
 生成五张图标和装饰样张及十八张菜单，每张都有 128×64 原图和 768×384 整数倍放大图。另有三列六行总览、图标总览、Gallery 和 Games 大图，以及 `preview-index.md`。宿主 Debug / Release 的 23 份显存逐字节一致。实板验收与 Golden 基线仍为 PENDING。
+
+## UI Phase 2C · 菜单导航与 Golden
+
+- INPUT-021～026 保留旧 Gallery 回归。入口步骤改为进入菜单后先选 Gallery，图片字节、校验失败、离线和恢复全刷继续断言。INPUT-026 额外检查同 tick 的旧键释放无法穿透到占位页或返回后的菜单。
+- INPUT-027～029 验证 Watch 冷启动默认、方向键短按、首尾循环、302 次连发、占位页进退、Gallery 位置记忆、静止不刷、RTC 更新隔离、回表盘时间，以及 OLED 超时后重新初始化并重画。导航 Red 定向执行 4 项均失败，Green Debug 173/173。最终 Host Debug、Release 各 179/179。
+- 六个 `GOLDEN-menu-b-*` 用例运行项目 C 渲染器，将当前 1024 B 页显存与 `tests/host/golden/pixelsoft-v1/*.sh1106` 比较。失败输出首个坐标、差异像素数及 actual、expected、diff 三张 PNG。测试只写构建目录中的 golden-results。六份基准为已确认的 Phase 2B 画面，与封存版输出逐字节核对。
+- 更新基准时需单独导出 B 方案，用 PNG 完成人工复审，再显式将对应 `menu-b-*.bin` 复制到同名 `.sh1106` 并审查文件差异。普通 CTest 不提供更新选项。验证时临时在实际 C 渲染路径点亮 (0,0)，Watch 用例报 1 个差异像素。恢复后通过。
+- 运行时诊断通过 `WATCH_UI_TIMING` 控制，默认打开，可用 `-D WATCH_UI_TIMING=OFF` 重配置。暂停目标读取 `watch_ui_timing`。菜单绘制及非表盘 OLED 刷新的计时单位为 HAL tick 毫秒，0 表示未跨毫秒边界或尚无样本。刷新计时包含总线等待和调度，失败次数不计入表盘路径。
+- `key_diag.app_stack_min_words` 与 `key_diag.key_stack_min_words` 乘 `sizeof(StackType_t)`（目标为 4 B）得到剩余字节。堆字段本身为字节。queue_high_watermark 由入队端记录，在当前唯一生产者优先级高于消费者的配置下，普通事件用入队前深度加一，SYNC 读入队后深度。记录的是应用侧峰值，不是独立内核水位。critical_dropped 与 repeat_dropped 分别统计不可入队的关键事件及被限流或丢弃的重复事件。Idle 与 Timer 的栈水位未集中采样。
+
+### HUI 硬件验收
+
+开发者已确认 Phase 2C 实板功能验收完成。照片可核对 Layout B 的 System 选中画面。本轮确认覆盖直接提出的首尾循环、Gallery 返回记忆、长按逐级返回和回表盘继续走时。下表保留完整复测步骤，涉及故障注入、总线、栈、堆和实际延迟的定量数据仍待测。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-01 | 断电后上电并观察启动 | 正常显示表盘，首次进菜单选 Watch | PENDING |
+| HUI-02 | 观察表盘跨秒及跨分钟 | RTC 连续走时，秒位局刷，分钟变化时全刷 | PENDING |
+| HUI-03 | 从表盘短按 OK | 进入一级菜单，单次动作只切一层 | 开发者确认 |
+| HUI-04 | 浏览六项 | 顺序和图标与 B 版样张一致 | PENDING |
+| HUI-05 | 查看选中卡片与背景 | 白卡黑图标、两星一点和胶囊边缘清楚 | 照片确认 |
+| HUI-06 | 分别短按及按住 UP、DOWN | 短按一次移动，长按按 REPEAT 连续切换 | PENDING |
+| HUI-07 | Watch 向前及 System 向后 | 首尾循环 | 开发者确认 |
+| HUI-08 | 快速交替按键并从 Settings 移至 Games | 无越界、残影或意外进页 | PENDING |
+| HUI-09 | 在子页长按 OK，松开后再长按 | 各退一级，无额外确认 | 开发者确认 |
+| HUI-10 | 进入 Gallery 浏览已有图，短按翻页 | 原图正常，坏图或无图时能返回 | PENDING |
+| HUI-11 | 从 Gallery 回菜单、回表盘，再重开菜单 | 两次恢复 Gallery 选中位置 | 开发者确认 |
+| HUI-12 | 打开 Watch、Games、Tools、Settings、System | 共用占位页显示对应名称，可返回 | PENDING |
+| HUI-13 | 菜单静置 30 秒并观察 I2C | 画面稳定，RTC 无覆盖，无周期全刷 | PENDING |
+| HUI-14 | 停留菜单数分钟后返回 | 表盘显示当前 RTC 时间并恢复局刷 | 开发者确认走时，局刷抓包待测 |
+| HUI-15 | 用安全的 I2C 故障注入阻止一次或连续两次写屏，再恢复 | 下轮重试，必要时重新初始化并全刷 | PENDING |
+| HUI-16 | 压力浏览和翻图后暂停读取两任务栈水位 | 记录剩余字节，检查无栈溢出 | PENDING |
+| HUI-17 | 冷启动、导航、异常恢复后读取当前堆和最低堆 | 记录真实字节和用例 | PENDING |
+| HUI-18 | 读 watch_ui_timing 并用逻辑分析仪观察 OLED | 记录菜单绘制、刷新毫秒数及真实总线耗时 | PENDING |
+| HUI-19 | 同时观察按钮电平、扫描与 OLED 刷新，记录队列 | 报告按键到显示延迟、队列峰值及丢弃计数 | PENDING |
+
+### Settings 二级导航验收
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时窗口滚动一行，末项停止 | 开发者确认通过 |
+| HUI-21 | 从 System Info 打开详情，长按回列表，再返回一级菜单并重进 | 详情显示对应 Coming soon。列表恢复末行高亮与原窗口，一级菜单保持 Settings | 开发者确认通过 |
+| HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
+
+INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。

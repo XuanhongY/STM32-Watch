@@ -1,5 +1,9 @@
 #include "WatchPages.h"
+#include "WatchApp.h"
 #include "UIEvent.h"
+#include "UIMainMenu.h"
+#include "UIIcons.h"
+#include "UIWidgets.h"
 #include "PageManager.h"
 #include "ImageStore.h"
 #include "W25QXX.h"
@@ -16,13 +20,35 @@ static void gallery_enter(void);
 static void gallery_event(const void *event);
 static void gallery_update(void);
 static bool gallery_render(void);
+static void placeholder_event(const void *event);
+static bool placeholder_render(void);
+static void settings_event(const void *event);
+static bool settings_render(void);
+static bool settings_detail_render(void);
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
 static const Page gallery = {.enter = gallery_enter, .event = gallery_event,
                              .update = gallery_update, .render = gallery_render};
+static const Page placeholder = {.enter = menu_enter, .event = placeholder_event,
+                                 .render = placeholder_render};
+static const Page settings = {.enter = menu_enter, .event = settings_event,
+                              .render = settings_render};
+static const Page settings_detail = {.enter = menu_enter, .event = placeholder_event,
+                                     .render = settings_detail_render};
+static const MenuItem settings_items[] = {
+    {"Watch Face", 0, false},
+    {"Date & Time", 1, false},
+    {"Brightness", 2, false},
+    {"Screen Off", 3, false},
+    {"System Info", 4, false}
+};
+static const MenuDef settings_menu = {
+    settings_items, sizeof settings_items / sizeof settings_items[0], MENU_LIST
+};
 static UIEventGate gate;
-static uint8_t menu_choice;
+static MenuCursor menu_cursor;
+static MenuCursor settings_cursor;
 static bool dirty;
 static ImageIndex index;
 static ImageReader reader;
@@ -37,37 +63,97 @@ static bool short_press(const KeyEvent_t *e)
 
 static void home_event(const void *event)
 {
-    const KeyEvent_t *e = event;
-    if (e->key_id == KEY_ID_OK && short_press(e)) PageManager_Push(&pages, &menu);
+    if (UIEvent_Map(event) == UI_EVENT_CONFIRM) PageManager_Push(&pages, &menu);
 }
 
 static void menu_enter(void) { dirty = true; }
 
+static void move_cursor(const MenuDef *definition, MenuCursor *cursor,
+                        const KeyEvent_t *event, UIEvent action)
+{
+    if (event->key_id != KEY_ID_UP && event->key_id != KEY_ID_DOWN) return;
+    if (short_press(event) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
+        if (MenuModel_Move(definition, cursor, event->key_id == KEY_ID_UP ? -1 : 1))
+            dirty = true;
+    }
+}
+
 static void menu_event(const void *event)
 {
     const KeyEvent_t *e = event;
-    if (e->key_id == KEY_ID_OK && (e->events & BUTTON_EVENT_LONG))
+    const MenuDef *definition = UIMainMenu_Definition();
+    UIEvent action = UIEvent_Map(e);
+    if (action == UI_EVENT_BACK) {
         PageManager_BackToHome(&pages);
-    else if (short_press(e)) {
-        if (e->key_id == KEY_ID_OK) {
-            if (menu_choice == 0) PageManager_Push(&pages, &gallery);
-            else PageManager_BackToHome(&pages);
-        } else {
-            menu_choice ^= 1U;
-            dirty = true;
-        }
+    } else if (action == UI_EVENT_CONFIRM) {
+        const MenuItem *item = MenuModel_Current(definition, &menu_cursor);
+        if (!item) return;
+        const Page *target = &placeholder;
+        if (item->id == UI_ICON_GALLERY) target = &gallery;
+        if (item->id == UI_ICON_SETTINGS) target = &settings;
+        PageManager_Push(&pages, target);
+    } else {
+        move_cursor(definition, &menu_cursor, e, action);
     }
 }
 
 static bool menu_render(void)
 {
     if (!dirty) return false;
+#ifdef WATCH_UI_TIMING
+    uint32_t start = HAL_GetTick();
+#endif
+    if (!UIMainMenu_Draw(&menu_cursor)) return false;
+#ifdef WATCH_UI_TIMING
+    uint32_t elapsed = HAL_GetTick() - start;
+    watch_ui_timing.menu_draw_last_ms = elapsed;
+    if (elapsed > watch_ui_timing.menu_draw_max_ms) watch_ui_timing.menu_draw_max_ms = elapsed;
+#endif
     dirty = false;
+    return true;
+}
+
+static void placeholder_event(const void *event)
+{
+    if (UIEvent_Map(event) == UI_EVENT_BACK) PageManager_Pop(&pages);
+}
+
+static bool placeholder_render(void)
+{
+    if (!dirty || !UIMainMenu_DrawPlaceholder(&menu_cursor)) return false;
+    dirty = false;
+    return true;
+}
+
+static void settings_event(const void *event)
+{
+    UIEvent action = UIEvent_Map(event);
+    if (action == UI_EVENT_BACK) PageManager_Pop(&pages);
+    else if (action == UI_EVENT_CONFIRM) PageManager_Push(&pages, &settings_detail);
+    else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+static bool settings_render(void)
+{
+    if (!dirty) return false;
     OLED_Clear();
-    OLED_DrawString(8, 5, "MENU", OLED_WHITE);
-    OLED_DrawString(8, 24, menu_choice == 0 ? "> Gallery" : "  Gallery", OLED_WHITE);
-    OLED_DrawString(8, 38, menu_choice == 1 ? "> Home" : "  Home", OLED_WHITE);
-    OLED_DrawString(8, 56, "OK: select", OLED_WHITE);
+    for (unsigned row = 0; row < MENU_VISIBLE_ROWS; ++row) {
+        unsigned index_in_menu = (unsigned)settings_cursor.first + row;
+        if (index_in_menu >= settings_menu.count) break;
+        UI_DrawListItem((int16_t)(UI_ROW_HEIGHT * row), settings_items[index_in_menu].label,
+                        index_in_menu == settings_cursor.selected);
+    }
+    dirty = false;
+    return true;
+}
+
+static bool settings_detail_render(void)
+{
+    if (!dirty) return false;
+    const MenuItem *item = MenuModel_Current(&settings_menu, &settings_cursor);
+    if (!item) return false;
+    UI_DrawFeaturePlaceholder(UI_ICON_SETTINGS, item->label);
+    dirty = false;
     return true;
 }
 
@@ -166,7 +252,8 @@ static bool gallery_render(void)
 
 void WatchPages_Init(void)
 {
-    menu_choice = 0;
+    MenuModel_Init(UIMainMenu_Definition(), &menu_cursor);
+    MenuModel_Init(&settings_menu, &settings_cursor);
     gate = (UIEventGate){0};
     PageManager_Init(&pages, &home);
 }

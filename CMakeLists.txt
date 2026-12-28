@@ -125,6 +125,10 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 option(WATCH_GALLERY_DEMO "Build the debugger-armed Gallery sample installer" OFF)
+option(WATCH_UI_TIMING "Record menu rendering and non-Home OLED flush diagnostics" ON)
+if(WATCH_UI_TIMING)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE WATCH_UI_TIMING=1)
+endif()
 if(WATCH_GALLERY_DEMO)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(gallery_header "${CMAKE_CURRENT_BINARY_DIR}/gallery_picture.h")
