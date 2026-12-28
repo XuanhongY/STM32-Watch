@@ -7,6 +7,7 @@
 #include "UIBrightness.h"
 #include "UIScreenOff.h"
 #include "UIDateTime.h"
+#include "UISystem.h"
 #include "ValueEditor.h"
 #include "PageManager.h"
 #include "ImageStore.h"
@@ -38,6 +39,9 @@ static bool screen_off_render(void);
 static void date_time_enter(void);
 static void date_time_event(const void *event);
 static bool date_time_render(void);
+static void system_enter(void);
+static void system_event(const void *event);
+static bool system_render(void);
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
@@ -55,6 +59,7 @@ static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_e
                                  .render = screen_off_render};
 static const Page date_time = {.enter = date_time_enter, .event = date_time_event,
                                 .render = date_time_render};
+static const Page system_page = {.enter = system_enter, .event = system_event, .render = system_render};
 enum { SETTINGS_DATE_TIME = 1, SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3 };
 static const MenuItem settings_items[] = {
     {"Watch Face", 0, false},
@@ -69,6 +74,9 @@ static const MenuDef settings_menu = {
 static UIEventGate gate;
 static MenuCursor menu_cursor;
 static MenuCursor settings_cursor;
+static MenuCursor system_cursor;
+static uint8_t system_view;
+static uint16_t scanned_images;
 static ValueEditor brightness_editor;
 static ValueEditor screen_off_editor;
 static WatchDateTime date_draft;
@@ -120,6 +128,7 @@ static void menu_event(const void *event)
         const Page *target = &placeholder;
         if (item->id == UI_ICON_GALLERY) target = &gallery;
         if (item->id == UI_ICON_SETTINGS) target = &settings;
+        if (item->id == UI_ICON_SYSTEM) target = &system_page;
         PageManager_Push(&pages, target);
     } else {
         move_cursor(definition, &menu_cursor, e, action);
@@ -163,9 +172,51 @@ static void settings_event(const void *event)
         if (settings_cursor.selected == SETTINGS_DATE_TIME) target = &date_time;
         if (settings_cursor.selected == SETTINGS_BRIGHTNESS) target = &brightness;
         if (settings_cursor.selected == SETTINGS_SCREEN_OFF) target = &screen_off;
+        if (settings_cursor.selected == 4) target = &system_page;
         PageManager_Push(&pages, target);
     }
     else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+static void system_enter(void)
+{
+    system_view = SYS_LIST;
+    dirty = true;
+}
+
+static void system_event(const void *event)
+{
+    UIEvent action = UIEvent_Map(event);
+    if (action == UI_EVENT_BACK && system_view == SYS_LIST) {
+        PageManager_Pop(&pages);
+    } else if (action == UI_EVENT_BACK || action == UI_EVENT_CONFIRM) {
+        if (action == UI_EVENT_BACK) system_view = SYS_LIST;
+        else if (system_view == SYS_LIST) system_view = system_cursor.selected;
+        else if (system_view == SYS_MEMORY) system_view = SYS_HEAP;
+        else if (system_view == SYS_HEAP) system_view = SYS_STACK;
+        else if (system_view == SYS_STACK) system_view = SYS_MEMORY;
+        UIEvent_OnTransition(&gate, event);
+        dirty = true;
+    } else if (system_view == SYS_LIST) {
+        move_cursor(&system_menu, &system_cursor, event, action);
+    }
+}
+
+static bool system_render(void)
+{
+    if (!dirty) return false;
+    SystemMetrics metrics = {0};
+    if (system_view != SYS_LIST) {
+        SystemMetrics_Read(&metrics);
+        metrics.images = scanned_images;
+        metrics.flash_ready = W25QXX_GetInfo()->recognized != 0;
+        metrics.settings = settings_status == SETTINGS_RAM_ONLY ? "RAM ONLY" :
+                           settings_status == SETTINGS_SAVING ? "Saving" :
+                           SettingsStore_HasRecord() ? "Valid" : "Defaults";
+    }
+    UISystem_Draw(system_view, system_cursor.selected, &metrics);
+    dirty = false;
+    return true;
 }
 
 static void date_time_enter(void)
@@ -428,6 +479,10 @@ static void gallery_update(void)
                 continue;
             }
             if (result == IMAGE_OK) {
+                scanned_images = 0;
+                for (unsigned j = 0; j < sizeof index.candidates; ++j)
+                    for (uint8_t bits = index.candidates[j]; bits; bits &= (uint8_t)(bits - 1U))
+                        ++scanned_images;
                 picture = ImageStore_FindNext(&index, IMAGE_NO_SLOT);
                 if (picture != IMAGE_NO_SLOT) {
                     gallery_state = OPEN;
@@ -478,6 +533,8 @@ void WatchPages_Init(void)
 {
     MenuModel_Init(UIMainMenu_Definition(), &menu_cursor);
     MenuModel_Init(&settings_menu, &settings_cursor);
+    MenuModel_Init(&system_menu, &system_cursor);
+    scanned_images = UINT16_MAX;
     brightness_confirmed = SETTINGS_BRIGHTNESS_DEFAULT;
     brightness_editor = (ValueEditor){0};
     screen_off_index = SETTINGS_TIMEOUT_DEFAULT_INDEX;

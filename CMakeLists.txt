@@ -79,6 +79,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/WatchApp.c
+    App/SystemMetrics.c
+    App/Pages/UISystem.c
     App/ScreenIdle.c
     App/KeyInput.c
     App/FlashProbe.c
@@ -128,7 +130,17 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/RTC
     Components/WatchCalendar
     Components/WatchFace
+    "${CMAKE_CURRENT_BINARY_DIR}"
 )
+
+set(watch_version_header "${CMAKE_CURRENT_BINARY_DIR}/WatchVersion.h")
+add_custom_target(watch_version
+    COMMAND "${CMAKE_COMMAND}" "-Droot=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-Doutput=${watch_version_header}" "-Dbuild=$<CONFIG>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WatchVersion.cmake"
+    BYPRODUCTS "${watch_version_header}"
+    VERBATIM)
+add_dependencies(${CMAKE_PROJECT_NAME} watch_version)
 
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE

@@ -22,6 +22,9 @@ static struct {
     uint8_t body[BODY_SIZE];
     uint8_t slot, phase;
 } job;
+static bool has_record;
+
+bool SettingsStore_HasRecord(void) { return has_record; }
 
 static bool valid(WatchSettings settings)
 {
@@ -101,6 +104,7 @@ W25QXX_Result SettingsStore_Load(WatchSettings *settings)
     Record record = {{SETTINGS_BRIGHTNESS_DEFAULT, settings_timeout_options[SETTINGS_TIMEOUT_DEFAULT_INDEX]},
                       0, 0, false};
     W25QXX_Result result = latest(&record);
+    has_record = result == W25QXX_OK && record.valid;
     if (result == W25QXX_OK) *settings = record.values;
     return result;
 }
@@ -114,6 +118,7 @@ W25QXX_Result SettingsStore_Save(WatchSettings settings)
                       0, 0, false};
     W25QXX_Result result = latest(&record);
     if (result != W25QXX_OK) return result;
+    has_record = record.valid;
     if (settings.brightness == record.values.brightness &&
         settings.screen_off_seconds == record.values.screen_off_seconds) return W25QXX_OK;
 
@@ -159,6 +164,8 @@ W25QXX_Result SettingsStore_Poll(void)
     } else if (completed == BODY) {
         result = W25QXX_StartSettingsProgram(job.slot, COMMIT_OFFSET, marker, sizeof marker);
         if (result == W25QXX_PENDING) job.phase = COMMIT;
+    } else {
+        has_record = true;
     }
     return result;
 }

@@ -18,5 +18,6 @@ typedef struct {
 W25QXX_Result SettingsStore_Load(WatchSettings *settings);
 W25QXX_Result SettingsStore_Save(WatchSettings settings);
 W25QXX_Result SettingsStore_Poll(void);
+bool SettingsStore_HasRecord(void);
 
 #endif

@@ -33,6 +33,7 @@ static ScreenIdle screen_idle;
 static bool oled_dark;
 static bool oled_off_pending;
 static bool settings_requested, settings_writing;
+bool watch_app_metrics_ready;
 #ifdef WATCH_UI_TIMING
 volatile WatchUiTiming watch_ui_timing;
 #endif
@@ -82,6 +83,7 @@ void WatchApp_Init(void)
     oled_dark = false;
     oled_off_pending = false;
     settings_requested = settings_writing = false;
+    watch_app_metrics_ready = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
@@ -287,6 +289,7 @@ uint32_t WatchApp_Step(void)
         key_diag.app_stack_min_words = uxTaskGetStackHighWaterMark(NULL);
         key_diag.heap_free_bytes = xPortGetFreeHeapSize();
         key_diag.heap_min_bytes = xPortGetMinimumEverFreeHeapSize();
+        watch_app_metrics_ready = true;
     }
     WatchDateTime now = {0};
     service_screen_off();

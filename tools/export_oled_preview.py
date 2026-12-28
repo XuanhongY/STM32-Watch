@@ -66,6 +66,7 @@ def main() -> None:
     mode.add_argument("--brightness", action="store_true", help="Export five PixelSoft brightness frames")
     mode.add_argument("--screen-off", action="store_true", help="Export four Screen Off frames")
     mode.add_argument("--date-time", action="store_true", help="Export seven Date & Time frames")
+    mode.add_argument("--system", action="store_true", help="Export the System menu and details")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
         parser.error("--scale must be in 2..12")
@@ -80,6 +81,8 @@ def main() -> None:
         command.append("--screen-off")
     if args.date_time:
         command.append("--date-time")
+    if args.system:
+        command.append("--system")
     subprocess.run(command, check=True)
 
     def export_frame(name: str) -> list[bytes]:
@@ -87,6 +90,13 @@ def main() -> None:
         write_png(args.output / f"{name}.png", frame)
         write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(frame, args.scale))
         return frame
+
+    if args.system:
+        names = ("system-list", "device", "memory", "heap", "stack", "storage", "version")
+        frames = [export_frame(name) for name in names]
+        write_png(args.output / "system-overview.png", scale_rows(contact_sheet(frames, 3), args.scale))
+        print(args.output.resolve())
+        return
 
     if args.date_time:
         names = ("year", "month", "day", "hour", "minute", "second", "confirm")

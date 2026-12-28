@@ -348,3 +348,19 @@ NOR Mock 在 400 ms 擦除、3 ms 页编程、10 ms 轮询下，从调用保存�
 | HSET-04 | 先成功保存一组配置，再分别在下一次擦除、正文编程、提交标记编程期间断电 | 重启只加载已提交且通过校验的记录。标记完整时允许恢复新配置。核对擦除地址只出现于两个设置扇区 | PENDING |
 | HSET-05 | 断电移除 Flash 再启动，修改亮度或超时 | Settings 显示 RAM ONLY，修改在本次运行生效，RTC 和按键正常 | PENDING |
 | HSET-06 | 用逻辑分析仪记录设置扇区擦除指令到标记读回结束，同时连续操作按键 | 实测保存耗时，检查 UI 可操作以及关键事件丢弃与任务栈水位 | PENDING |
+
+## Phase 3E-1 System 信息页
+
+基线 `c268801`。Host Debug 225/225（含六张既有 Golden），Firmware Debug 增量构建及配置检查通过。Debug Flash 55708 B、SRAM 18624 B，分别增加 1924 B、16 B。ELF 的绝对统计符号与链接器报告一致。
+
+从一级菜单 System 或 Settings → System Info 进入同一个列表。Memory 用 OK 循环查看链接占用、堆和栈，数据为页面绘制时的快照。Flash 以加载镜像末址计入初始化数据。SRAM 含链接堆栈预留以及整个 FreeRTOS 堆数组，Heap 和任务栈水位只单列显示。诊断首采样前显示 N/A。Storage 的 Gallery 数字取最近一次完整 Gallery 扫描所发现的有效资源头。首次完整扫描前显示 N/A，数字不代表逐张图片 CRC 验证结果。
+
+Version 的版本号取最近可达的正式 tag，Git 不可用时回退到 v0.4.0，提交和工作区显示 N/A。构建时核对 Git 和构建类型，仅当生成内容变化时更新头文件。预览用 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3e-preview --system` 导出，数值为演示样本。
+
+| 编号 | 实板操作 | 预期 |
+|---|---|---|
+| HSYS-01 | 由 System 和 Settings → System Info 分别进入详情，再逐级长按返回 | 同一套列表与详情，两条路径分别返回原页面，选中位置保持 |
+| HSYS-02 | 核对 Device Info 和 Memory 三页 | CPU 频率与运行时 HCLK 一致，Flash/SRAM 与同一次构建的 MAP 一致，水位字节与 key_diag 核对 |
+| HSYS-03 | 完成一次 Gallery 扫描，再进入 Storage；检查 Version | Gallery 数字取扫描缓存，SPI 无因 System 页面产生的访问。Version 与本次构建匹配 |
+
+用户确认 Phase 3E-1 系统信息页面实板功能验收通过。未提供的具体水位、时序和逐项测量值保留 PENDING。

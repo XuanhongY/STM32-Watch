@@ -1,6 +1,7 @@
 #include "KeyInput.h"
 #include "WatchApp.h"
 #include "WatchPages.h"
+#include "UISystem.h"
 #include "BSP_Key.h"
 #include "WatchFace.h"
 #include "OLED_Text.h"
@@ -44,6 +45,12 @@ static bool rtc_read_fail, rtc_out_of_range, rtc_write_fail;
 static uint32_t date_focus;
 static char date_status[24];
 static char settings_badge[12];
+static char system_title[20];
+void SystemMetrics_Read(SystemMetrics *m)
+{
+    *m = (SystemMetrics){72, 53784, 65536, 18608, 20480, 2800, 2700, 480, 384,
+                         "v0.4.0", "c268801", "Modified", "Debug", 0, false, ""};
+}
 static uint8_t contrast_value = 128;
 static uint32_t displayed_brightness;
 static uint32_t drawn_number;
@@ -198,6 +205,7 @@ void OLED_Clear(void)
     detail_label[0] = '\0';
     date_status[0] = '\0';
     settings_badge[0] = '\0';
+    system_title[0] = '\0';
     date_focus = 0;
     placeholder = false;
     memset(list_row, 0, sizeof list_row);
@@ -230,6 +238,8 @@ void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uin
 void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
 {
     (void)c;
+    if (x == 4 && y == 3 && strlen(s) < sizeof system_title)
+        memcpy(system_title, s, strlen(s) + 1U);
     if (x == 74 && y == 4 && strlen(s) < sizeof settings_badge)
         memcpy(settings_badge, s, strlen(s) + 1U);
     if (y == 27 && strlen(s) < sizeof message) memcpy(message, s, strlen(s) + 1U);
@@ -655,6 +665,37 @@ int main(int argc, char **argv)
         CHECK(nor_programs == 0 && nor_erases == 0);
         break;
     }
+    case 50: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(list_row[0], "Device Info") && list_selected[0]);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(system_title, "MEMORY 1/3"));
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(system_title, "MEMORY 2/3"));
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(system_title, "MEMORY 3/3"));
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(!strcmp(list_row[1], "Memory") && list_selected[1]);
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "System"));
+        CHECK(!nor_headers && !nor_erases && !nor_programs);
+        break;
+    }
     case 47:
     case 48:
     case 49: {
@@ -867,7 +908,11 @@ int main(int argc, char **argv)
         if (test == 31) {
             key(KEY_ID_OK, tap);
             WatchApp_Step();
-            CHECK(placeholder && !strcmp(detail_label, "System Info"));
+            CHECK(!placeholder && !strcmp(list_row[0], "Device Info"));
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(!strcmp(system_title, "DEVICE INFO"));
+            key(KEY_ID_OK, back);
             key(KEY_ID_OK, back);
             WatchApp_Step();
             CHECK(!placeholder && !strcmp(list_row[0], "Date & Time") && list_selected[3]);
