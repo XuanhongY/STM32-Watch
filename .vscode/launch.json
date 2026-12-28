@@ -1,0 +1,35 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "STM32 Watch Debug (ST-Link)",
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "preBuild": "",
+            "preLaunchTask": "STM32 Watch: build Debug",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${workspaceFolder}/build/Debug/Watch.elf",
+                    "symbolFileName": "${workspaceFolder}/build/Debug/Watch.elf"
+                }
+            ]
+        },
+        {
+            "name": "STM32 GalleryDemo (ST-Link, optional)",
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "origin": "snippet",
+            "cwd": "${workspaceFolder}",
+            "preBuild": "",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${workspaceFolder}/build/GalleryDemo/Watch.elf",
+                    "symbolFileName": "${workspaceFolder}/build/GalleryDemo/Watch.elf"
+                }
+            ]
+        }
+    ]
+}
