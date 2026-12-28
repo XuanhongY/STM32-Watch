@@ -206,3 +206,17 @@ python tools/export_oled_preview.py build/ui2a-host-Debug/render_preview.exe bui
 Linux 宿主使用不带 `.exe` 的可执行文件。脚本读取 C 渲染器导出的 1024 B 原始页，输出 128×64 原图、768×384 最近邻放大图和合图。默认路径放在已忽略的 build 下。
 
 视觉验收后选择要固定的场景和状态，评审对应 1024 B 原始帧及其可读 PNG。为批准的帧记录场景、规格版本和校验值，后续 CTest 逐字节比较，失败时导出差异图并报告坐标。编译优化不应改变帧内容。现阶段输出为评审样张，Golden 基线等待人工确认。板级 OLED 视觉、I2C 时序及任务栈水位待测。
+
+## UI Phase 2B 视觉回归
+
+Phase 2A 封存前两套 Host 各 163/163，固件 Debug / Release、CubeMX 核对和 23/23 静态分析通过。封存提交为 `b9ff648`。
+
+UI2B-001～007 覆盖六个合法 ID 的两种尺寸与墨色、非法 ID 和尺寸、跨页和边缘裁剪、装饰、前后显存哨兵、六种选中状态及循环邻项、文字居中和指示器、重绘一致性。Settings → Games 会对照从空白显存开始生成的 Games 帧。测试还核对预期名称、固定坐标、极性和游标状态。
+
+Red 为 6 项行为测试失败，1 项非法输入测试通过。Green Debug 170/170。整理预览导出后两套 Host 各 170/170。报告位于 `build/ui2b-host-Debug/refactor.xml` 与 `build/ui2b-host-Release/refactor.xml`。默认固件 Debug / Release 通过，三套 CubeMX 核对及静态分析各 25/25。DebugFull 仍超限 3744 B。
+
+```powershell
+python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe build/ui2b-preview --ui2b
+```
+
+生成五张图标和装饰样张及十八张菜单，每张都有 128×64 原图和 768×384 整数倍放大图。另有三列六行总览、图标总览、Gallery 和 Games 大图，以及 `preview-index.md`。宿主 Debug / Release 的 23 份显存逐字节一致。实板验收与 Golden 基线仍为 PENDING。

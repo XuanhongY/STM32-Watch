@@ -89,6 +89,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Components/MenuModel/MenuModel.c
     App/Pages/UIEvent.c
     App/Pages/UIWidgets.c
+    App/Pages/UIIcons.c
+    App/Pages/UIMainMenu.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c

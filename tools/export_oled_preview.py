@@ -8,6 +8,7 @@ import zlib
 
 WIDTH, HEIGHT = 128, 64
 SAMPLES = ("primitives", "round-corners", "inverted-text", "selected-list", "page-indicator")
+ICON_SAMPLES = ("icons-main", "icons-main-inverted", "icons-side", "icons-side-inverted", "decorations")
 
 
 def decode(raw: bytes) -> list[bytes]:
@@ -40,12 +41,12 @@ def write_png(path: Path, rows: list[bytes]) -> None:
     path.write_bytes(png)
 
 
-def contact_sheet(frames: list[list[bytes]]) -> list[bytes]:
-    columns, gap = 2, 5
+def contact_sheet(frames: list[list[bytes]], columns: int = 2) -> list[bytes]:
+    gap = 5
     blank = bytes(WIDTH)
     edge = bytes([100]) * (WIDTH + 2)
     entries = [[edge, *(b"d" + row + b"d" for row in frame), edge] for frame in frames]
-    if len(entries) % columns:
+    while len(entries) % columns:
         entries.append([blank + b"\0\0"] * (HEIGHT + 2))
     rows: list[bytes] = []
     for i in range(0, len(entries), columns):
@@ -60,18 +61,64 @@ def main() -> None:
     parser.add_argument("renderer", type=Path, help="Path to the host render_preview executable")
     parser.add_argument("output", type=Path, help="Output directory for raw frames and PNGs")
     parser.add_argument("--scale", type=int, default=6)
+    parser.add_argument("--ui2b", action="store_true", help="Export the three PixelSoft menu variants")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
         parser.error("--scale must be in 2..12")
 
     args.output.mkdir(parents=True, exist_ok=True)
-    subprocess.run([str(args.renderer.resolve()), str(args.output.resolve())], check=True)
+    command = [str(args.renderer.resolve()), str(args.output.resolve())]
+    if args.ui2b:
+        command.append("--ui2b")
+    subprocess.run(command, check=True)
+
+    def export_frame(name: str) -> list[bytes]:
+        frame = decode((args.output / f"{name}.bin").read_bytes())
+        write_png(args.output / f"{name}.png", frame)
+        write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(frame, args.scale))
+        return frame
+
+    if args.ui2b:
+        variants = [sorted(args.output.glob(f"menu-{letter}-*.bin")) for letter in "abc"]
+        if any(len(variant) != 6 for variant in variants):
+            raise ValueError("Expected six frames for each layout")
+        frames = []
+        index = [
+            "# PixelSoft 视觉评审", "",
+            "- [三列六行总览](layout-overview.png)",
+            "- [Gallery 三方案大图](compare-gallery.png)",
+            "- [Games 三方案大图](compare-games.png)",
+            "- [图标与装饰总览](icon-overview.png)", "",
+            "| 菜单 | A · Soft Classic | B · PixelSoft Playful | C · Focus |",
+            "|---|---|---|---|",
+        ]
+
+        def links(stem: str) -> str:
+            return f"[原图]({stem}.png) · [{args.scale}×]({stem}@{args.scale}x.png)"
+
+        for match in zip(*variants):
+            labels = {p.stem.split("-", 2)[2] for p in match}
+            if len(labels) != 1:
+                raise ValueError(f"Layout frame names disagree: {match}")
+            row = [export_frame(p.stem) for p in match]
+            frames.extend(row)
+            label = match[0].stem.split("-", 3)[3]
+            index.append(f"| {label} | " + " | ".join(links(p.stem) for p in match) + " |")
+            if label.lower() in ("gallery", "games"):
+                write_png(args.output / f"compare-{label.lower()}.png",
+                          scale_rows(contact_sheet(row, 3), args.scale))
+        write_png(args.output / "layout-overview.png", scale_rows(contact_sheet(frames, 3), 3))
+        icons = [export_frame(name) for name in ICON_SAMPLES]
+        write_png(args.output / "icon-overview.png", scale_rows(contact_sheet(icons), 4))
+        index.extend(["", "## 图标与装饰原图", ""])
+        index.extend(f"- {name} · {links(name)}" for name in ICON_SAMPLES)
+        (args.output / "preview-index.md").write_text("\n".join(index) + "\n", encoding="utf-8")
+        print(args.output.resolve())
+        return
+
     frames = []
     for name in SAMPLES:
-        rows = decode((args.output / f"{name}.bin").read_bytes())
-        frames.append(rows)
-        write_png(args.output / f"{name}.png", rows)
-        write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(rows, args.scale))
+        frames.append(export_frame(name))
     write_png(args.output / "overview.png", scale_rows(contact_sheet(frames), min(4, args.scale)))
     print(args.output.resolve())
 

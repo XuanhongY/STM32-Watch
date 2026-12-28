@@ -1,8 +1,11 @@
 #include "OLED_PixelStore.h"
 #include "OLED_Text.h"
+#include "UIIcons.h"
+#include "UIMainMenu.h"
 #include "UIWidgets.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void basic(void)
 {
@@ -59,6 +62,65 @@ static void indicator(void)
     UI_DrawPageIndicator(52, 6, 5);
 }
 
+static bool export_frame(const char *directory, const char *name)
+{
+    char path[512];
+    int n = snprintf(path, sizeof path, "%s/%s.bin", directory, name);
+    if (n < 0 || (size_t)n >= sizeof path) return false;
+    FILE *file = fopen(path, "wb");
+    if (!file) {
+        perror(path);
+        return false;
+    }
+    size_t written = fwrite(oled_pixel_store.pages, 1, sizeof oled_pixel_store.pages, file);
+    return fclose(file) == 0 && written == sizeof oled_pixel_store.pages;
+}
+
+static bool export_main_menu(const char *directory)
+{
+    static const char *const sheet_names[] = {
+        "icons-main", "icons-main-inverted", "icons-side", "icons-side-inverted"
+    };
+    const MenuDef *menu = UIMainMenu_Definition();
+    for (unsigned sheet = 0; sheet < 4; ++sheet) {
+        bool inverted = (sheet % 2) != 0;
+        UIIconSize size = sheet < 2 ? UI_ICON_MAIN : UI_ICON_SIDE;
+        if (inverted) OLED_Fill();
+        else OLED_Clear();
+        for (unsigned i = 0; i < menu->count; ++i) {
+            int16_t x = (int16_t)(4 + (int)(i % 3) * 40 + (40 - (int)size) / 2);
+            int16_t y = (int16_t)(2 + (int)(i / 3) * 30 + (30 - (int)size) / 2);
+            if (!UIIcon_Draw((UIIconId)menu->items[i].id, size, x, y, inverted)) return false;
+        }
+        if (!export_frame(directory, sheet_names[sheet])) return false;
+    }
+
+    OLED_Clear();
+    OLED_DrawString(4, 5, "PIXELSOFT DETAILS", OLED_WHITE);
+    OLED_FillRectangle(3, 36, 122, 24, OLED_WHITE);
+    for (unsigned id = 0; id < UI_DECOR_COUNT; ++id) {
+        int16_t x = (int16_t)(8 + 17 * id);
+        if (!UIDecoration_Draw((UIDecoration)id, x, 23, false) ||
+            !UIDecoration_Draw((UIDecoration)id, x, 44, true)) return false;
+    }
+    if (!export_frame(directory, "decorations")) return false;
+
+    for (int layout = UI_LAYOUT_CLASSIC; layout <= UI_LAYOUT_FOCUS; ++layout) {
+        MenuCursor cursor;
+        if (!MenuModel_Init(menu, &cursor)) return false;
+        for (unsigned i = 0; i < menu->count; ++i) {
+            char name[40];
+            const MenuItem *item = MenuModel_Current(menu, &cursor);
+            if (!item ||
+                !UIMainMenu_DrawPreview(&cursor, (UILayout)layout)) return false;
+            int n = snprintf(name, sizeof name, "menu-%c-%02u-%s", 'a' + layout, i + 1, item->label);
+            if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+            if (!MenuModel_Move(menu, &cursor, 1)) return false;
+        }
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -68,20 +130,13 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 3 && strcmp(argv[2], "--ui2b") == 0)
+        return export_main_menu(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc != 2) return EXIT_FAILURE;
     for (size_t i = 0; i < sizeof samples / sizeof samples[0]; ++i) {
         OLED_Clear();
         samples[i].draw();
-        char path[512];
-        int n = snprintf(path, sizeof path, "%s/%s.bin", argv[1], samples[i].name);
-        if (n < 0 || (size_t)n >= sizeof path) return EXIT_FAILURE;
-        FILE *file = fopen(path, "wb");
-        if (!file) {
-            perror(path);
-            return EXIT_FAILURE;
-        }
-        size_t written = fwrite(oled_pixel_store.pages, 1, sizeof oled_pixel_store.pages, file);
-        if (fclose(file) || written != sizeof oled_pixel_store.pages) return EXIT_FAILURE;
+        if (!export_frame(argv[1], samples[i].name)) return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
 }

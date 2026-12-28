@@ -115,6 +115,20 @@ Phase 1 基线为 `3dd42fa`。下表为同一工具链干净链接的字节数�
 
 Phase 1 和 Phase 2A DebugFull 均请求 69280 B Flash，超限 3744 B，RAM 请求 18488 B。失败诊断位于 `build/DebugFull/phase2a-build.log`。
 
+## UI Phase 2B · 单套菜单资源
+
+Phase 2A 提交 `b9ff648` 作为基线。ARM GCC 14.3.1 的默认 Debug 和 Release 链接用量与 Phase 2A 完全一致。默认固件裁剪未调用的菜单和图标。DebugFull 仍请求 Flash 69280 B、SRAM 18488 B，Flash 超限 3744 B，见 `build/DebugFull/ui2b-build.log`。
+
+| Release 诊断构建 | .text | .rodata | .data | .bss | Flash | SRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| Phase 2A 强制保留绘图入口 | 35452 | 1308 | 484 | 16456 | 37532 | 18480 |
+| Phase 2B 加单套 B 菜单和图标 | 36188 | 2116 | 484 | 16456 | 39076 | 18480 |
+| 增量 | +736 | +808 | 0 | 0 | +1544 | 0 |
+
+同口径诊断链接为 Phase 2A 原有强制保留符号再加 `UIMainMenu_Draw`、`UIMainMenu_Definition`。相比默认 Release，提前保留绘图和菜单共增加 Flash 2120 B。三套对比入口由 Host 专用编译定义启用，诊断 ELF 核对无该入口。余量为 Flash 26460 B、SRAM 2000 B。
+
+通过 ELF 符号验证主图 432 B、侧图 192 B，净尺寸 624 B。七枚装饰净尺寸 33 B，装饰描述表 56 B，均为只读数据。新增绘图没有大局部缓冲。GCC `-fstack-usage` 报告 UIMainMenu_Draw 单帧 32 B、OLED_DrawBitmap 单帧 56 B，此数据不代表调用链深度或任务高水位。运行时栈和 OLED 实板时序为 PENDING。
+
 ## 复核
 
 对 Debug、DebugFull、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。

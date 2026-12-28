@@ -20,6 +20,9 @@ enum {
 
 /* 居中，count 为 1..6，selected 从 0 开始。 */
 void UI_DrawPageIndicator(int16_t y, uint8_t count, uint8_t selected);
+#ifdef WATCH_UI_LAYOUT_PREVIEW
+void UI_DrawPageIndicatorSpaced(int16_t y, uint8_t count, uint8_t selected, uint8_t pitch);
+#endif
 /* 固定高 16 px。重绘整行，过长的标签裁至完整字符。 */
 void UI_DrawListItem(int16_t y, const char *label, bool selected);
 
