@@ -1,5 +1,91 @@
 # STM32F103C8T6 资源基线
 
+## v0.5.0 发布准备
+
+Phase 3G 在独立空目录构建，使用 ARM GCC 14.3.1。提交前工作区标记为 Modified，Debug 和 Release 的占用与下表 3F 优化后一致。DebugFull（-O0 -g3）请求 88196 B Flash、16328 B SRAM，超出 65536 B Flash 上限 22660 B，链接失败，不能用于上板。版本字符串、工作区标记和编译器版本可能影响最终 Flash 字节数。以同次 ELF 和 MAP 为准。
+
+## Phase 3F SRAM 审计
+
+基线为 Phase 3E-2 软件内容（本地提交 `46496fc`，实板功能验收 PENDING）。ARM GCC 14.3.1，单位 B。比较标准预设的 Watch.elf 和 Watch.map，使用 `arm-none-eabi-size -A`、`arm-none-eabi-nm -S --size-sort` 和链接符号 `__watch_flash_used`、`__watch_ram_used`。以下为链接占用，包含预留。下文其他阶段的数字仅作历史对照。
+
+|构建|Flash|.data|.bss|._user_heap_stack|SRAM / 20480|余量|
+|---|---:|---:|---:|---:|---:|---:|
+|Debug 前|56844|488|16608|1536|18632 (90.98%)|1848|
+|Debug 后|56840|488|14304|1536|16328 (79.73%)|4152|
+|Release 前|49456|488|16596|1540|18624 (90.94%)|1856|
+|Release 后|49452|488|14292|1540|16320 (79.69%)|4160|
+
+两种构建的 .tdata、.tbss 都为 0。Release 预留段含 4 B 对齐。Flash 减少的 4 B 对应 `CDC_Transmit_FS` 指令长度变化，剩余 Debug 8696、Release 16084 B。两个预设的 RAM 符号均仅下列三项变小。
+
+|对象|前 → 后|节省|依据与限制|
+|---|---:|---:|---|
+|UserRxBufferFS|1024 → 64|960|CDC FS 初始化和重新挂接均收一个 OUT 包，接收回调立即复用。配置检查要求 PCD_SPEED_FULL。|
+|UserTxBufferFS|1024 → 128|896|唯一调用方 Log_Printf 一次最多 127 B（含换行），保留独立在途副本、BUSY 与长度检查。超过 128 B 的单次调用会失败，新增发送方须复核。|
+|USBD_StrDesc|512 → 64|448|四个 ASCII 字符串按 2 × 字符数 + 2 转换，最长产品名占 44 B，序列号另有 26 B。|
+
+在 CubeMX USER CODE 中覆盖默认值，保留生成标记。编译断言约束日志容量和四个描述符。隔离副本用 129 B 日志配置和 32 字符产品名验证，均触发预期编译错误。重新生成后需核对上述三个 ELF 符号及 USB 枚举，实际 CubeMX 再生成待验证。
+
+### SRAM 对象排名
+
+按符号大小排序，Debug 和 Release 相同。同大小顺序可互换，未把堆内对象或链接器预留另列入排名。
+
+|排名|优化前（B）|优化后（B）|
+|---:|---|---|
+|1|ucHeap 5120|ucHeap 5120|
+|2|pxReadyTasksLists 1120|pxReadyTasksLists 1120|
+|3|UserTxBufferFS 1024|Timer_Stack.0 1024|
+|4|UserRxBufferFS 1024|oled_pixel_store 1024|
+|5|Timer_Stack.0 1024|scan_stack 768|
+|6|oled_pixel_store 1024|hpcd_USB_FS 728|
+|7|scan_stack 768|hUsbDeviceFS 708|
+|8|hpcd_USB_FS 728|mem.0（CDC 类静态内存）544|
+|9|hUsbDeviceFS 708|Idle_Stack.2 512|
+|10|mem.0 544|__sf 312|
+|11|USBD_StrDesc 512|storage（按键 FIFO）256|
+|12|Idle_Stack.2 512|ucStaticTimerQueueStorage.1 160|
+|13|__sf 312|index（Gallery）132|
+|14|storage 256|UserTxBufferFS 128|
+|15|ucStaticTimerQueueStorage.1 160|log_buffer 128|
+|16|index 132|Timer_TCB.1 92|
+|17|log_buffer 128|scan_tcb 92|
+|18|Timer_TCB.1 92|Idle_TCB.3 92|
+|19|scan_tcb 92|hspi2 88|
+|20|Idle_TCB.3 92|hi2c1 84|
+
+### 分配口径与调用链
+
+|任务|栈元素 × 4 B（前后相同）|TCB（净大小）|来源|优化前实板最低剩余栈|
+|---|---:|---:|---|---:|
+|defaultTask / WatchApp|512 × 4 = 2048|92|heap_4 动态|1504|
+|KeyScanTask|192 × 4 = 768|92|静态|616|
+|Idle|128 × 4 = 512|92|静态|PENDING|
+|Timer|256 × 4 = 1024|92|静态|PENDING|
+
+- `configTOTAL_HEAP_SIZE` 前后均 5120，ucHeap 已计入 .bss。按 heap_4 的 8 B 分配头及 8 B 对齐，defaultTask 栈 2056、TCB 104、日志互斥量 88，合计 2248。Debug 起点 0x20000F54，首尾对齐及哨兵占 16，推算余 2856，与实板相符。Release 起点 0x20000F50，哨兵占 8，同等分配推算余 2864，未实测。不可重复加算这些堆内对象。
+- 静态按键队列 32 × 8 + 80 控制块，句柄 4，三键状态 48，key_diag 76。Timer 命令队列 10 × 16 + 80 控制块。56 个就绪链表 1120，队列注册表 64，两个定时器链表 40，两个延时、挂起、待就绪和待清理链表共 100。对象均已在静态用量内。栈溢出检查级别 2，分配失败钩子启用，两处回调目前没有故障处置逻辑。
+- 链接脚本预留 newlib 堆 512 和 MSP 1024。_sbrk 从 _end 向上增长，限制为 _estack 减去 MSP 预留。newlib-nano 格式化路径链接了 _malloc_r 和 _sbrk，本次 __sbrk_heap_end 读到空指针，仍保留预留。
+- OLED 只有一份显存。Gallery 读状态 16、索引 132，按页使用已有局部 128 B，未缓存整扇区。日志格式化和异步发送生命周期不同，不能合并。菜单、图标和字库已使用只读资源。USB 回调表和配置描述符沿用中间件可写接口。两份编辑器状态各 24 B，复用涉及跨页恢复，收益小。未改变诊断、任务配置、链接脚本或栈上缓冲。
+
+分别复用两个 compile_commands.json 的 82 条 C 编译命令，加 `-fstack-usage` 并重定向对象到 `build/3f-su/<预设>`。对照 `arm-none-eabi-objdump -d` 的直接 BL 调用，以下是路径示例的 .su 帧相加，不代表最坏栈深。
+
+|调用路径或单帧|Debug|Release|
+|---|---:|---:|
+|StartDefaultTask → WatchApp_Step → 设置存储 → W25QXX → SPI 等待（Debug 保存，Release 轮询）|400|360|
+|scan_task → 队列发送 → xTaskResumeAll → xTaskIncrementTick → 链表操作|160|176|
+|gallery_update 单帧|144|152|
+|Log_Printf 单帧|28|44|
+|Idle / Timer 入口单帧|8 / 16|8 / 56|
+
+回调、尾调用、库内部帧、内联汇编、异常入栈和上下文切换需另核。USB 中断主要使用 MSP，Debug 从 USB_LP_CAN1_RX0_IRQHandler 到 USB_WritePMA 的一条直接路径为 160 B。静态路径不保证实际触发，栈填充水位也可能漏计未写入的局部空间。
+
+### 实板采样与复验
+
+优化前通过 ST-Link SWD HOTPLUG 只读采样。板上 56844 B 与原 Debug BIN 仅偏移 0x10C～0x10F 的向量表后对齐空隙不同。采样时 10060 次扫描，最大间隔 10 ms，超期 0，生成、入队、消费各 47，队列峰值 1/32，连发丢弃和关键丢弃均 0，没有独立的队满计数。Heap 当前 / 历史最小均 2856 B，任务栈见上表。运行中各字段非原子快照，负载覆盖未知。优化后实测均为 PENDING，变量地址已变，必须使用对应 ELF。
+
+1. 用匹配的固件与符号，在 VS Code WATCH 观察 `key_diag.app_stack_min_words * 4`、`key_diag.key_stack_min_words * 4`、`key_diag.heap_free_bytes`、`key_diag.heap_min_bytes`，启动采样稳定后取值。
+2. 分别进行至少 10 分钟正常和故障压力。覆盖 USB 枚举、读取设备字符串、连续发送 63/64/65/128 B 到设备、日志连发、主机停止读取和断连重连。检查无异常重启、无日志内容串改、重连可恢复。
+3. 同时操作三键、切换 Gallery、熄屏唤醒、日期编辑取消、设置与复位弹窗，覆盖 OLED 和存储离线恢复。记录 `key_diag.queue_high_watermark`、`key_diag.repeat_dropped`、`key_diag.critical_dropped`、`key_diag.scan_deadline_miss`。要求关键事件零丢失、堆无持续下降、无栈溢出和显示回退。保留每轮水位与持续时间，未完成压力复验前不缩减堆栈。
+
 ## 当前固件预设
 
 以下均为本地 ARM GCC 14.3.1 干净构建结果，单位 B。默认 Debug 使用 -Og -g3，DebugFull 使用 -O0 -g3，Release 使用 -Os -g0。实际编译数据库与 Ninja 命令均已核对，C 与 ASM 各只有一个优化等级。两种调试配置定义 DEBUG，Release 仅 ASM 沿用 NDEBUG。FreeRTOS configASSERT 未改。DebugFull 仍受原链接脚本限制，CI 保持 Debug 和 Release 两套。

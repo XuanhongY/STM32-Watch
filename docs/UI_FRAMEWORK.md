@@ -5,10 +5,12 @@
 | 页面 | UP / DOWN 短按 | OK 短按 | OK 长按 |
 |---|---|---|---|
 | Home | 无操作 | 打开 Menu | 无操作 |
-| Menu | 在 Gallery 和 Home 两项间切换 | 打开所选页 | 回 Home |
+| Menu | 六项图标循环，支持连发 | 打开所选页 | 回 Home |
+| Settings | 四行窗口，到端停止 | 打开所选页 | 回 Menu |
+| System | 列表到端停止 | 进入详情或切换 Memory 分页 | 回列表或来源页 |
 | Gallery | 上一张 / 下一张，循环 | 无操作 | 回 Menu |
 
-切页后丢弃同一扫描时间戳剩余事件，旧页已按住的键等到释放或恢复消息后才重新接收。只按 SHORT、LONG 派发动作，普通释放和 REPEAT 不触发 UI。Home 继续使用 WatchFace 的局部刷新。切页和显示恢复时作废快照，回 Home 首帧全刷。
+切页后丢弃同一扫描时间戳剩余事件，旧页已按住的键等到释放或恢复消息后才重新接收。方向键短按或连发移动菜单，Gallery 只按短按翻图。唤醒时丢弃整组按键直到全部释放。Home 继续使用 WatchFace 的局部刷新。切页和显示恢复时作废快照，回 Home 首帧全刷。
 
 Gallery 进入时识别芯片，分批读取槽位头并显示扫描提示，每轮最多 8 个头，在两个槽之间检查是否已耗时 2 ms。切换只在位图中导航。读取分为每轮一页，通过 OLED_SetPage 复制 128 B 到私有显存。所有页的 CRC 确认后才同步到 OLED。空分区、Flash 离线、图片头错误及 CRC 错误各有文字提示。OLED I2C 写失败后重试整帧，重新初始化清空显存时重新读图。Gallery 离开后再次进入会重新扫描。
 
@@ -27,12 +29,12 @@ cmake --build build/GalleryDemo
 
 目标槽占用时保留原内容，使用人工确认的空白 Flash 执行样图验收。通过逻辑分析仪可识别 `06`、`05`、`02`、`03`，最后一条编程应写槽首加 0x14 处的提交标记。正常启动和浏览只使用读取命令。
 
-## UI Phase 1 已实现的逻辑
+## 导航与输入
 
-- [UIEvent](../App/Pages/UIEvent.h) 位于应用输入边界。UIEvent_Accept 先处理每条 FIFO 消息，切页成功后调用 UIEvent_OnTransition。屏障包含切页时以及同 tick 后续消息中的按住键，直至 RELEASE 或 SYNC 修复状态。释放包按更新前的屏障判断，避免连带 SHORT/LONG 穿透。SYNC 自身不产生动作。原屏幕沿用旧映射，只有过滤器接入 WatchPages。
-- 新菜单用 UIEvent_Map 将一条获准的 KeyEvent_t 映射为至多一个枚举值。UP/DOWN 的 PRESS 对应 PREV/NEXT，REPEAT 对应 PREV_REPEAT/NEXT_REPEAT，SHORT、LONG 和释放不再移动。OK 的 LONG 优先于 SHORT，同时带 RELEASE 仍产生 BACK 或 CONFIRM。普通释放、无效编号和空消息返回 NONE。游戏可在相同过滤之后自行解释原按键数据。
+- [UIEvent](../App/Pages/UIEvent.h) 位于应用输入边界。UIEvent_Accept 先处理每条 FIFO 消息，切页成功后调用 UIEvent_OnTransition。屏障包含切页时以及同 tick 后续消息中的按住键，直至 RELEASE 或 SYNC 修复状态。释放包按更新前的屏障判断，避免连带 SHORT/LONG 穿透。SYNC 自身不产生动作。WatchPages 负责把通过过滤的消息交给当前页面。
+- 通用 UIEvent_Map 将一条获准的 KeyEvent_t 映射为至多一个枚举值。UP/DOWN 的 PRESS 对应 PREV/NEXT，REPEAT 对应 PREV_REPEAT/NEXT_REPEAT，SHORT、LONG 和释放不再移动。OK 的 LONG 优先于 SHORT，同时带 RELEASE 仍产生 BACK 或 CONFIRM。普通释放、无效编号和空消息返回 NONE。实际菜单通过 move_cursor 单独判定方向键 SHORT 和 REPEAT，忽略 PRESS，防止重复步进。
 - [MenuModel](../Components/MenuModel/MenuModel.h) 只依赖标准 C。static const MenuDef 引用 MenuItem 表，每项包含 label、id 和 disabled。MENU_ICONS 最多六项，循环移动。MENU_LIST 最多 255 项，窗口四行，边界停止。MenuModel_Move 只接受 −1/+1，跳过禁用项，至多查 count−1 项，返回 true 才需重绘。MenuModel_Current 在无可用选择时返回 NULL。
-- 首次创建菜单会话调用 MenuModel_Init 选择首个启用项。每张固定表单独保存 MenuCursor 的 selected 和 first 两个索引，退出时保留。父页再次 enter 时复用游标或用 MenuModel_Restore 恢复快照，修正窗口并保证选项可见。选项失效回退至首个可用项，空表或全部禁用时返回 false。快照仅适用于同一张表。当前尚未将新模型接入屏幕。
+- 首次创建菜单会话调用 MenuModel_Init 选择首个启用项。每张固定表单独保存 MenuCursor 的 selected 和 first 两个索引，退出时保留。父页再次 enter 时复用游标或用 MenuModel_Restore 恢复快照，修正窗口并保证选项可见。选项失效回退至首个可用项，空表或全部禁用时返回 false。快照仅适用于同一张表。一级菜单、Settings 和 System 各保存一份游标。
 - 复用四层 PageManager。PageManager_Event 现在需要可写管理器，拒绝嵌套派发，同一回调最多成功导航一次。PageManager_PushById 接收页面指针表、实际项数和索引，拒绝越界和空入口。enter/exit 仍不得发起导航。
 - ARM GCC 14.3.1 的 sizeof 单位为 B。MenuItem 8，MenuDef 8，MenuCursor 2，UIEvent 1，UIEventGate 8，KeyEvent_t 8，Page 和 PageManager 各 20。枚举大小与工具链有关，不用于传输。详见[本地回归](TESTING.md)。
 
@@ -40,7 +42,7 @@ cmake --build build/GalleryDemo
 
 [路线图](ROADMAP.md) · [像素布局](UI_DESIGN.md) · [现有 PageManager](../Components/PageManager/PageManager.h) · [页面调用方](../App/Pages/WatchPages.c)
 
-现有栈适合 Home → 一级菜单 → 二级菜单 → 业务页。当前 Menu 用一个静态选择值和硬编码文本，Gallery 每次进入重建索引。现有回调没有页面实例参数、恢复原因或局刷矩形，且禁止相同 Page 指针重复进栈。保留四层上限。更深分类用同一列表内的有限目录历史，超出产品深度的配置在测试时拒绝。
+现有栈适合 Home → 一级菜单 → 二级菜单 → 业务页。当前 Menu 使用静态菜单表与游标，Gallery 每次进入重建索引。现有回调没有页面实例参数、恢复原因或局刷矩形，且禁止相同 Page 指针重复进栈。保留四层上限。更深分类用同一列表内的有限目录历史，超出产品深度的配置在测试时拒绝。
 
 ~~~mermaid
 flowchart TD
@@ -82,7 +84,7 @@ IconMenu_Draw 和 ListMenu_Draw 只读 MenuDef 与 MenuCursor，由 App 传入�
 
 1. Push 先检查深度及重复页，再调用旧页 exit、新页 enter。Pop 调用顶页 exit，随后对恢复页再次 enter。BackToHome 只退出当前顶层并再次进入根页，已被覆盖页此前已 exit。enter/exit 不发导航。前台临时内存在 exit 时释放所有权，菜单游标独立保留，恢复时重绘。新会话从第一项开始，同次开机重开一级菜单建议保留选择。
 2. 沿用同 tick 屏障和旧页按住位图。先处理 RELEASE/SYNC 对屏障的修复，再给原顶页至多一个动作。SHORT 与 RELEASE 同包时保留 SHORT，LONG 优先。OK 长按仅返回一次，后续释放不确认。弹窗开闭和唤醒也应用屏障，唤醒首键只亮屏。Dialog 消费后无下传。
-3. 新菜单 UP/DOWN 由 PRESS 立即步进，800 ms 的 LONG 不移动，默认 950 ms 首次 REPEAT，后续间隔 150 ms。未来连续积压时可合并相邻同方向 REPEAT，不跨确认或返回。Gallery 沿用短按。切页清除待执行动画与合并动作。无第二队列。
+3. 新菜单 UP/DOWN 短按在 SHORT 时步进，800 ms 的 LONG 不移动，默认 950 ms 首次 REPEAT，后续间隔 150 ms。未来连续积压时可合并相邻同方向 REPEAT，不跨确认或返回。Gallery 沿用短按。切页清除待执行动画与合并动作。无第二队列。
 4. 编辑时操作副本。OK 短按前进一个字段，最后一项显示确认框。长按取消并还原亮度预览。合法日期经 WatchApp 调用 WatchRTC_Set 并读回，失败保留草稿并提示。明确设置前不写 RTC。秒表与倒计时用单调 tick 差累计，闹钟用 RTC 日历并记录已触发日期，离页服务由 WatchApp 持有。
 5. WatchApp 仍在 defaultTask 串行执行。当前非 Home 页面 Render 返回 true 后整屏写入。拟增加 App 层脏区累积器，初次进入、跨页、覆盖层消失后无法还原、显示失败及重连走全帧。只有成功才提交显示状态。Home 保留 WatchFace 的快照与秒位局刷。Gallery 在整图 CRC 通过前禁止覆盖层触发刷屏，覆盖后需要重新加载原图。
 6. 更新时按时间戳计算进度，使用 uint32_t 无符号差处理回绕。等待取设备、计时服务、动画和提示到期的最短剩余时间，沿用 FIFO 等待和固定截止时间。切页或可见操作提前返回 Step。每轮最多一帧，过期跳帧，禁止 HAL_Delay、忙等及补播。同步 I2C 期间按键扫描继续，消费会延后。
@@ -100,8 +102,8 @@ v0.4.0 链接结果，单位 B。容量为 Flash 65536、SRAM 20480。数值含�
 
 v0.4.0 本地 DebugFull 请求 69060 B，超限 3524 B。Phase 2 总目标为新增 Release Flash ≤ 6 KiB、静态 SRAM ≤ 256 B。旧草案估算的 272 B 含后续编辑及动画状态，按阶段引入，并在实现前重新核预算。现有 Gallery 索引保留。菜单表放只读段，核对 MAP 和 sizeof。阶段实测见[资源基线](MEMORY.md)。
 
-堆配置 5120 B，defaultTask 栈请求 2048 B，KeyScanTask 静态栈 768 B。运行时余量及刷屏时间未测。真机分别在导航连发、读图、计时和 OLED 故障恢复时读取 key_diag 的 heap_free_bytes、heap_min_bytes、app_stack_min_words 和 key_stack_min_words，栈水位乘 sizeof(StackType_t) 才是字节。记录 queue_high_watermark、critical_dropped、max_event_latency_ms、max_device_step_ms。用逻辑分析仪单独计量 I2C 首次 START 到最后 STOP，区分全刷和局刷。关键丢弃应为零。
+堆配置 5120 B，defaultTask 栈请求 2048 B，KeyScanTask 静态栈 768 B。优化前的运行时采样见[资源基线](MEMORY.md)，优化后水位与刷屏时间待测。真机分别在导航连发、读图、计时和 OLED 故障恢复时读取 key_diag 的 heap_free_bytes、heap_min_bytes、app_stack_min_words 和 key_stack_min_words，栈水位乘 sizeof(StackType_t) 才是字节。记录 queue_high_watermark、critical_dropped、max_event_latency_ms、max_device_step_ms。用逻辑分析仪单独计量 I2C 首次 START 到最后 STOP，区分全刷和局刷。关键丢弃应为零。
 
-- Host Debug/Release 已有 163 项。后续增加连发合并、弹窗和唤醒隔离测试。
+- Host 回归已覆盖弹窗和唤醒隔离，数量及硬件状态见[验收记录](TESTING.md)。
 - 用假时钟验证 tick 回绕、跳帧、取消、日期边界与计时离页。用模拟 OLED 比较像素边界、区域和失败后全刷，验证坏图无中间帧。先失败再实现。
 - 固件两套默认构建复查静态分析和 CubeMX 配置。实板检查返回 Home 首帧、秒局刷、长按取消、亮度恢复、RTC 连续性与故障提示。新设计尚无实测结论。

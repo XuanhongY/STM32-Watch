@@ -4,9 +4,23 @@
 
 以下是回归验收清单。[Firmware CI](../.github/workflows/ci.yml) 覆盖两套宿主测试、配置一致性、两种固件构建、资源报告和自研代码静态分析。临时主机模拟结果与板级验收分开记录。
 
+## v0.5.0 发布准备（Phase 3G）
+
+本地使用新的构建目录，MSVC Host Debug / Release 各 231/231，含 PixelSoft 一级菜单的六张 Golden。ARM GCC 14.3.1 固件 Debug / Release 均链接通过，GCC 静态分析各 36/36。源码和 Debug、Release、DebugFull 三份编译数据库均通过 CubeMX 配置检查。DebugFull 链接超限，详见[资源记录](MEMORY.md)。本次没有运行云端 CI、重新生成 CubeMX 工程或烧录硬件。
+
+|范围|已有实板依据|尚待确认|
+|---|---|---|
+|RTC 表盘、Gallery、PixelSoft 一级及 Settings 导航|既有功能验收记录，含 Gallery 断电重启和返回记忆|完整候选固件复测、总线与按键延迟|
+|Brightness、Screen Off、Date & Time|用户确认功能通过|定量测量及未单独确认的异常路径|
+|Settings 持久化、System Info|用户确认功能通过|分阶段断电、保存时序、逐项诊断值核对|
+|Reset Settings|PENDING|按本文末尾 Phase 3E-2 步骤验证取消、唤醒、重启、失败与重试|
+|USB 与 SRAM 优化|只有优化前只读水位样本|按 [MEMORY.md](MEMORY.md) 复验枚举、断连重连、双向压力、队列和栈堆水位|
+
+下文按开发阶段保留历史数据。阶段性功能确认不替代单项故障注入和新版固件实测。
+
 ## 按键宿主回归
 
-独立入口为 [tests/host](../tests/host/CMakeLists.txt)。在宿主 C11 编译环境分别运行 Debug、Release，命令和 BTN-001～034 输入见[按键测试记录](BUTTON.md)。当前每套需通过 34 项行为、1 项生产消息布局、11 项 BSP 和 20 项集成测试。Phase 4 本地 MSVC 两套各通过 46/46。此前 Release 隔离负向验证将 BTN-024 期望值改为 0x02，实际 0x06，程序退出 1。正式用例仍要求 0x06。宿主任务已配置，尚未推送验证。
+独立入口为 [tests/host](../tests/host/CMakeLists.txt)。在宿主 C11 编译环境分别运行 Debug、Release，命令和 BTN-001～034 输入见[按键测试记录](BUTTON.md)。Phase 5 每套包含 34 项行为、1 项生产消息布局、11 项 BSP 和 20 项集成测试。Phase 4 本地 MSVC 两套各通过 46/46。此前 Release 隔离负向验证将 BTN-024 期望值改为 0x02，实际 0x06，程序退出 1。正式用例仍要求 0x06。当前宿主任务见仓库 CI 配置。
 
 | BSP 编号 | 验收条件 |
 |---|---|
@@ -247,8 +261,8 @@ python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe bui
 | HUI-09 | 在子页长按 OK，松开后再长按 | 各退一级，无额外确认 | 开发者确认 |
 | HUI-10 | 进入 Gallery 浏览已有图，短按翻页 | 原图正常，坏图或无图时能返回 | PENDING |
 | HUI-11 | 从 Gallery 回菜单、回表盘，再重开菜单 | 两次恢复 Gallery 选中位置 | 开发者确认 |
-| HUI-12 | 打开 Watch、Games、Tools、Settings、System | 共用占位页显示对应名称，可返回 | PENDING |
-| HUI-13 | 菜单静置 30 秒并观察 I2C | 画面稳定，RTC 无覆盖，无周期全刷 | PENDING |
+| HUI-12 | 打开 Watch、Games、Tools、Settings、System | 前三项为占位页，后两项打开各自列表，均可返回 | PENDING |
+| HUI-13 | 先设 Never，再在一级菜单静置 30 秒并观察 I2C | 画面稳定，RTC 无覆盖，无周期全刷 | PENDING |
 | HUI-14 | 停留菜单数分钟后返回 | 表盘显示当前 RTC 时间并恢复局刷 | 开发者确认走时，局刷抓包待测 |
 | HUI-15 | 用安全的 I2C 故障注入阻止一次或连续两次写屏，再恢复 | 下轮重试，必要时重新初始化并全刷 | PENDING |
 | HUI-16 | 压力浏览和翻图后暂停读取两任务栈水位 | 记录剩余字节，检查无栈溢出 | PENDING |
@@ -256,36 +270,30 @@ python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe bui
 | HUI-18 | 读 watch_ui_timing 并用逻辑分析仪观察 OLED | 记录菜单绘制、刷新毫秒数及真实总线耗时 | PENDING |
 | HUI-19 | 同时观察按钮电平、扫描与 OLED 刷新，记录队列 | 报告按键到显示延迟、队列峰值及丢弃计数 | PENDING |
 
-### Settings 二级导航验收
-
-### UI Phase 3A 开发断点
+### UI Phase 3A 亮度编辑
 
 用户已确认 Brightness 实板验收通过。未提供亮度、功耗、响应时间或栈水位测量值。封存回归中 Host Debug / Release 各 190/190（含六张 Golden），标准 Debug / Release 固件和配置检查通过，静态分析各 27/27。
 
 Phase 3A-2 的 B 风格已接入。标准 `build/Debug/Watch.elf` 使用 Flash 48884 B、SRAM 18544 B，相比 3A-1 增加 544 B Flash，SRAM 无变化。Host Debug 190/190，既有六张 Golden 通过。RENDER-014～016 覆盖零进度、满进度、正进度最少一像素、降低后清除、裁剪、显存哨兵及太阳切档。RENDER-014 在进度条原型上复现了极小正进度不可见的问题。
 
-从工程根目录运行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3a2-preview --brightness`。原始画面由固件共用的 UIBrightness_Draw 生成。样张为 5%、25%、50%、75%、100%，包含 128×64 PNG、6 倍最近邻放大图及总览。人工视觉与实板验收待执行。
+从工程根目录运行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3a2-preview --brightness`。原始画面由固件共用的 UIBrightness_Draw 生成。样张为 5%、25%、50%、75%、100%，包含 128×64 PNG、6 倍最近邻放大图及总览。实板功能确认见本节首段。
 
 最新 3A-1 复验使用增量构建。Host Debug 187/187，包含六张既有 Golden 和亮度专项用例。新增断言验证 Settings 的百分比省略前导零，以及连续刷屏失败触发 OLED 重初始化后恢复已确认的 55%。ValueEditor 的取消会将工作值复原，非法重入会结束当前编辑。Firmware Debug 通过，使用 Flash 48340 B、SRAM 18544 B。本轮未重跑 Release 或实板测试。
 
 Phase 3A-1 业务回归已完成。MSVC Host Debug 和 Release 各 187/187，包含六张既有 Golden。INPUT-032～036 覆盖预览、确认、取消、上下限、连发合并、Settings 数值、设置失败后禁止确认、重新初始化重试及故障期间取消。目标 Debug / Release 构建通过，配置检查通过。物理亮度和任务栈尚未测量。
 
-设置值只保存在 RAM。OLED 初始化对比度为 128，默认 50% 映射到 128。控制刻度使用整数公式 `(percent * 255 + 50) / 100`，5% 为 13，100% 为 255。设置失败后 OLED 离线，按现有 1 秒恢复间隔重新初始化并应用当前目标。取消会恢复进入前确认值。只有对比度命令成功后才允许确认。
+Phase 3A 仅在 RAM 中保存，Phase 3D 已接入持久化。OLED 初始化对比度为 128，默认 50% 映射到 128。控制刻度使用整数公式 `(percent * 255 + 50) / 100`，5% 为 13，100% 为 255。设置失败后 OLED 离线，按现有 1 秒恢复间隔重新初始化并应用当前目标。取消会恢复进入前确认值。只有对比度命令成功后才允许确认。
 
-Phase 3A-2 待完成进度条边界及裁剪测试、三套真实像素预览、视觉评审、静态分析、DebugFull 诊断和实板验收。当前画面与进度条仍为原型，尚未进行像素级完整验证。
+ValueEditor 覆盖非法策略、负步长、越界初始值、非整除步长、100 次重复进入、INT32_MIN 到 INT32_MAX 之间的大步长、确认和取消。INPUT-032 在旧占位页上失败，接入后通过。
 
-ValueEditor 的初步实现位于 Components/ValueEditor。已增加负步长、越界初始值、非法策略、非整除步长的 Wrap、未激活操作及输出指针为空时的检查。2026-12-28 使用 MSVC Debug 在 build/value-red 运行 ValueEditor 单项测试通过。当前实现规定不足整步时先到边界，再次操作才循环。尚未完成完整测试矩阵、Refactor 和固件集成。
+### Settings 二级导航验收
 
-续作中增加了 100 次重复进入、下界停止及 INT32_MIN 到 INT32_MAX 的大步长边界测试，MSVC Debug 的 ValueEditor 单项测试通过。此测试仍为单个 CTest 项，完整 Debug / Release 回归待执行。
-
-最新断点已接入 Brightness 原型，INPUT-032 在旧占位页上失败，接入后 MSVC Debug 单项通过，覆盖进入、增加和取消。OLED 默认对比度为 0x80，原型选用 50% 映射到 128，失败后标记设备离线并在重初始化后重试。当前进度条和页面仅是未完成实现。确认、边界、故障注入、恢复、Settings 数值、进度条裁剪和 15 张预览仍待补齐。此前完整测试运行因 OLED_DrawUInt 测试替身缺失导致链接失败，已补替身，尚未重新执行全量测试。不得烧录此中间状态。
-
-接续时先完成 ValueEditor 全边界测试并建立 Brightness 硬件失败恢复的失败测试，再实现运行时亮度状态、OLED 重初始化恢复、ProgressBar、三套 C 预览及 Settings 接入。最后执行两套 Host、两套固件、DebugFull、静态分析、配置检查和资源对比。上一阶段基线为 04899b5。
+HUI-20、21 的确认针对当时以 System Info 为末项的列表。当前版本按以下步骤复测。
 
 | 编号 | 操作 | 预期 | 状态 |
 |---|---|---|---|
-| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时窗口滚动一行，末项停止 | 开发者确认通过 |
-| HUI-21 | 从 System Info 打开详情，长按回列表，再返回一级菜单并重进 | 详情显示对应 Coming soon。列表恢复末行高亮与原窗口，一级菜单保持 Settings | 开发者确认通过 |
+| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
+| HUI-21 | 从 System Info 打开系统列表，长按回 Settings，再返回一级菜单并重进 | 恢复原高亮与窗口，一级菜单保持 Settings | PENDING |
 | HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
 
 INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。
@@ -296,7 +304,7 @@ Phase 3A 已封存为 `d8573a0`。本轮 Host Debug 196/196，包含六张既有
 
 纯 C 的 ScreenIdle 覆盖 5 秒边界、按键活动重置、Never、持续按住、回绕和直至全键释放的事件隔离。INPUT-037～041 验证默认超时、熄屏后暂停刷新、关屏失败限频重试、开屏失败重初始化、Never、取消和亮度编辑状态恢复。INPUT-022 同时验证唤醒后 Gallery 保持图片，首个按键不会翻图。Host 输出模拟数据，与实板测量分开记录。
 
-实板使用 `build/Debug/Watch.elf`。以下用例等待验收。
+实板使用 `build/Debug/Watch.elf`。以下用例按状态列区分已确认和待验证项。
 
 | 编号 | 操作 | 预期 | 状态 |
 |---|---|---|---|

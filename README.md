@@ -8,7 +8,13 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 
 ## 版本范围
 
-当前版本包含 RTC、动态表盘、OLED 局部刷新、WatchApp 应用层、RTC 与 OLED 独立恢复及 CDC 发送保护。[按键组件](docs/BUTTON.md) 已提供纯 C11 状态机、三路上拉输入及 BSP_Key 读取接口。静态 KeyScanTask 每 10 ms 采样，WatchApp 通过 FIFO 消费并输出 KEY 日志。OK 短按打开菜单，在 [Gallery](docs/UI_FRAMEWORK.md) 中浏览外置 Flash 图片。Phase 5 调度、栈余量及过载行为待上板验证，见[测试与验收](docs/TESTING.md)。
+v0.5.0 发布准备中。RTC 表盘保留秒位局刷。短按 OK 进入 PixelSoft 图标菜单，UP / DOWN 移动，短按 OK 进入或确认，长按 OK 逐级返回。一级循环，四行列表到端停止，返回保留选择和窗口。Watch、Games、Tools 及 Settings 中的 Watch Face 仍为占位入口。
+
+- Gallery 浏览 W25Q128 中的预置图片。普通固件不安装演示图片。
+- Settings 可编辑日期时间、亮度和自动熄屏。唤醒时第一组按键只点亮屏幕。亮度与熄屏时间使用外置 Flash 双扇区保存，RTC 独立走时。Reset Settings 只恢复亮度 50% 和熄屏 30 秒，不删除图片或修改 RTC。
+- System 与 Settings → System Info 共用设备、内存、存储及版本页面。Version 读取最近可见的版本标签，未打新标签时仍可能显示 v0.4.0。用短提交号、工作区标记及构建类型核对固件。
+
+实板记录和待验证项见[测试与验收](docs/TESTING.md)，链接占用与堆栈采样见[资源审计](docs/MEMORY.md)。
 
 ## 硬件与资源
 
@@ -16,7 +22,7 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 |---|---|
 | MCU | Watch.ioc 选择 STM32F103C(8-B)Tx。链接脚本限定 64 KiB Flash、20 KiB SRAM |
 | OLED | 按 SH1106 页寻址，128 × 64，列偏移 2。I2C1 的 PB6 为 SCL，PB7 为 SDA。7 位地址 0x3C |
-| RTC | 依赖外部 32.768 kHz LSE。备份域 DR1 保存有效标记。断主电源保时需核实板上 VBAT |
+| RTC | 依赖外部 32.768 kHz LSE。备份域 DR1 保存有效标记。当前板没有备用电池，断主电源不保证保时 |
 | 日志 | USB FS CDC，PA11 DM、PA12 DP。调试接口使用 PA13、PA14 |
 | SPI2 | PB12 FLASH_CS 初始化时预置高，PB13 SCK、PB14 MISO、PB15 MOSI。主机全双工、Mode 0、8 位、MSB、软件 NSS，36 MHz 八分频。启动等待后执行一次 [W25Q128JVSIQ 只读探测](docs/W25Q128.md) |
 | 调度 | FreeRTOS + CMSIS-RTOS2，内核 1000 Hz，HAL 时基 TIM4 |
@@ -31,7 +37,11 @@ cmake --build --preset Debug
 arm-none-eabi-size build/Debug/Watch.elf
 ~~~
 
-默认开发使用 Debug（-Og -g3）。需要逐行跟踪或局部变量被优化时，把命令中的 Debug 全部换成 DebugFull（-O0 -g3）。发布使用 Release（-Os -g0）。在 VS Code 的 CMake Tools 选择同名配置和构建预设，核对调试器加载 build/<预设>/Watch.elf。现有 IntelliSense 路径仍指向 build/Debug/compile_commands.json。DebugFull 仅供本地诊断，链接超限必须如实处理。CI 继续运行固件 Debug、Release，宿主工程独立配置。
+默认开发使用 Debug（-Og -g3）。发布构建将两条 CMake 命令中的 Debug 换为 Release（-Os -g0）。DebugFull（-O0 -g3）仅供诊断，当前超出芯片容量，不能用于烧录。
+
+VS Code 安装支持 `stlinkgdbtarget` 的 STM32Cube 扩展，在仓库根目录选择 **STM32 Watch Debug (ST-Link)**。Ctrl+Shift+B 只构建，F5 先运行同一[构建任务](.vscode/tasks.json)，再用 [ST-Link 配置](.vscode/launch.json) 加载 `build/Debug/Watch.elf` 的镜像和符号。F5 固定使用 Debug，不跟随其他预设。GalleryDemo 是独立的可选配置，使用手动构建的 `build/GalleryDemo/Watch.elf`。
+
+任务需要 Python 3（Windows 用 `python`，其他平台用 `python3`）。[构建入口](tools/build_debug.py) 优先使用 PATH，Windows 缺少工具时查找当前用户 STM32Cube bundles。配置时强制关闭演示安装，失败返回非零。建议在个人设置中将 `debug.onTaskErrors` 设为 `abort`，失败时不要选择继续调试。个人 settings.json、IntelliSense 配置和工具安装路径不入库。
 
 用支持 ELF 的 SWD 调试器加载对应文件。初次运行先确认屏幕地址和 LSE 实装，复位后等待启动延时。仅在首次选源、DR1 为空且计数为零时以 WatchRTC.c 的编译时间初始化。已有时钟源时保留计数，即使 DR1 标记缺失也不重写。
 

@@ -20,6 +20,11 @@ flowchart TD
     W --> N[WatchPages / PageManager]
     B --> N
     N --> R[ImageStore]
+    N --> M[MenuModel / UIEvent / ValueEditor]
+    N --> U[SystemMetrics]
+    B --> I1[ScreenIdle]
+    B --> ST[SettingsStore]
+    ST --> S
     B --> Z[FlashProbe]
     Z --> S[W25QXX / SPI2]
     R --> S
@@ -43,6 +48,8 @@ flowchart TD
 | Core | 外设和内核启动、创建 defaultTask、USB 初始化 | 表盘布局、重试策略 |
 | App/KeyInput | 静态任务与 FIFO、三键状态机、事件投递及恢复 | 日志、显示、RTC |
 | App/WatchApp | 设备状态、调度周期、错误策略、上次成功显示的快照 | 寄存器和 I2C 命令 |
+| App/Pages | 菜单游标、编辑草稿、页面事件与渲染 | 启动独立任务或在页面内轮询等待保存 |
+| Components/Resource | 图片索引与校验、设置双扇区提交 | 修改 RTC 或调度显示 |
 | Components/WatchFace | 布局、绘制、对比两份快照选择刷新范围 | 读取 RTC、延时、创建任务 |
 | BSP/RTC | LSE、备份标记、读写校验与日期换算 | UI 提示 |
 | BSP/OLED | 私有显存、裁剪、页寻址与传输 | 决定何时变更秒位 |
@@ -85,7 +92,7 @@ Date & Time 编辑页由应用任务调度，经 WatchApp 读取一致快照并�
 
 ## 配置和资源边界
 
-按键基线使用 PB10、PB0、PA7。在 feature/flash 上，GPIO 初始化预置 PB12 高电平，I2C1 初始化后调用 MX_SPI2_Init。WatchApp 在首次启动等待后调用 FlashProbe，由 BSP/W25QXX 通过阻塞 HAL 事务识别外置 Flash、读取状态和 8 B 样本。SPI2 归应用任务独占。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。
+按键使用 PB10、PB0、PA7。GPIO 初始化预置 PB12 高电平，I2C1 初始化后调用 MX_SPI2_Init。WatchApp 在首次启动等待后调用 FlashProbe，由 BSP/W25QXX 通过阻塞 HAL 事务识别外置 Flash、读取状态和 8 B 样本。SPI2 归应用任务独占。配置源与实际编译依赖分别由 [配置检查](../tools/check_project_config.py) 和 CMake 编译数据库核对，生成流程见 [CUBEMX](CUBEMX.md)。新增外设、任务或缓冲区前对照 [资源基线](MEMORY.md)，分别核算静态对象、RTOS 堆内分配和任务栈峰值。
 
 ## Gallery 与图片资源
 
@@ -95,4 +102,10 @@ WatchApp 独占页面栈、Flash 和 OLED。按键 FIFO → WatchPages → PageM
 
 Gallery 通过 ImageStore 扫描头、导航候选位图和分步校验图片。页数据经 OLED_SetPage 写入私有显存，整张 CRC 正确后才刷新。图片保存采用独占的 4 KiB 槽及最后提交标记。写作业以 WatchApp 所有者调用为前提，演示固件仅接受调试器显式请求，编程和擦除轮询期间继续调度。存储契约见 [资源格式](RESOURCE_FORMAT.md)。
 
-WatchApp 启动时从 SettingsStore 恢复亮度与熄屏时间，再应用到页面和 OLED。只有确认导致运行时配置实际变化时才安排持久化。写入时保留已提交扇区，并在现有任务中分轮推进 Flash 作业。在途作业保有独立记录，新的确认合并为后续一次最新快照。Settings 的 `SAVING` 表示正在保存，`RAM ONLY` 表示离线、读取或保存失败，用户选择仍当即用于本次运行。下一次实际变化可重新尝试保存。
+## 设置与系统信息
+
+WatchApp 启动时从 SettingsStore 恢复亮度与熄屏时间。普通编辑确认且配置改变才安排保存。写入期间保留已提交扇区，现有任务分轮推进，在途作业保有独立快照，新的确认合并为下一次保存。Settings 的 `SAVING` 表示正在保存，`RAM ONLY` 表示离线、读取或保存失败，普通编辑结果仍用于本次运行。下一次实际变化可重新尝试。
+
+Reset Settings 默认选中 Cancel。确认后等待已有保存完成，再复用同一 A/B 事务。只有已存在有效默认记录或新记录提交并校验成功，才应用默认值。失败保留运行配置并允许重试。提交标记写完但读回失败时，下次操作重新校验两个扇区。设置不包含 RTC 时间或图片。
+
+ScreenIdle 接收按键活动并隔离唤醒输入直到全部释放。熄屏暂停绘制，RTC 读取和已请求的设置事务继续。System 和 Settings → System Info 共用一个页面，通过页面栈返回来源。容量取链接符号，水位取 key_diag，图片统计来自 Gallery 缓存，不为显示信息额外扫描 Flash。

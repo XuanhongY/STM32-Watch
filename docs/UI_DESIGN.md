@@ -2,7 +2,7 @@
 
 [页面架构](UI_FRAMEWORK.md) · [里程碑](ROADMAP.md)
 
-PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项一级菜单。Gallery 使用现有浏览页，Settings 打开四行滚动列表，其余入口使用占位页。
+PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项一级菜单。Gallery 使用现有浏览页，Settings 和 System 使用四行列表，Watch、Games、Tools 使用占位页。
 
 ## 栅格与图形
 
@@ -19,7 +19,7 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 - `OLED_DrawString` 用白字或黑字绘制，字形外区域填相反色。`OLED_InvertArea` 对裁剪后的区域做逐像素异或，重复两次恢复。硬件刷屏继续由 WatchApp 调用。
 - `UI_DrawPageIndicator(y, count, selected)` 支持 1～6 项，清理固定宽度区域后重绘。采用 12 px 节距、3×3 圆点和 9×3 圆角选中条，切换时位置不变。
 - `UI_DrawListItem(y, label, selected)` 使用 2 px 页边距、16 px 行高、4 px 圆角。它重绘整行，选中为白卡黑字，普通为黑底白字。四行正好占 64 px。
-- 进度条、开关、弹窗及滚动条待业务场景确认。进度条需要空范围及钳位规则，开关需要文字状态，弹窗需要模态输入和取消，滚动条需要按窗口大小推导滑块。当前样张评审基础图形即可。
+- 亮度和内存页复用圆角进度条，Reset Settings 使用双选确认弹窗。开关与滚动条暂未接入。
 
 ## 一级图标轮播
 
@@ -36,7 +36,7 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 
 选中卡片用白底和黑色主图标，侧图标为白色。Focus 把侧图标外移并下沉，集中视觉重心。Playful 固定使用三个不对称的装饰位置。
 
-冷启动默认 Watch。UP/DOWN 短按移动一项，持续按住时接收 REPEAT，PRESS 和方向键 LONG 本身不移动。OK 短按确认，长按退一级。菜单游标在 RAM 保留到重新启动。Watch、Games、Tools 和 System 使用共用占位样式，显示图标、名称、Coming soon 和返回提示。Gallery 保留短按翻图。
+冷启动默认 Watch。UP/DOWN 短按移动一项，持续按住时接收 REPEAT，PRESS 和方向键 LONG 本身不移动。OK 短按确认，长按退一级。菜单游标在 RAM 保留到重新启动。Watch、Games、Tools 使用共用占位样式，显示图标、名称、Coming soon 和返回提示。Gallery 保留短按翻图。
 
 `UIIcon_Draw(id, size, x, y, inverted)` 封装两组只读 SH1106 位图。两套图标分别设计，16 px 图标适当简化线条及开孔。布尔参数切换白色和黑色墨色，保留位图 0 位的背景。无效 ID 或尺寸返回 false 且不修改显存。装饰资源通过 `UIDecoration_Draw()` 使用原始尺寸。
 
