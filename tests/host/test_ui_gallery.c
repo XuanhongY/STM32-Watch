@@ -28,7 +28,7 @@ static void capture(uint8_t image[24][24], int x, int y, unsigned size)
             image[row][col] = PIXEL(x + (int)col, y + (int)row);
 }
 
-static void compare(const uint8_t image[24][24], int x, int y, unsigned size, bool inverted)
+static void compare(uint8_t image[24][24], int x, int y, unsigned size, bool inverted)
 {
     for (unsigned row = 0; row < size; ++row)
         for (unsigned col = 0; col < size; ++col)
