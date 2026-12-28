@@ -15,6 +15,7 @@ target_include_directories(test_layout PRIVATE "${button_dir}" ../../App)
 add_executable(test_bsp_key test_bsp_key.c ../../BSP/Key/BSP_Key.c ../../Core/Src/gpio.c)
 target_include_directories(test_bsp_key PRIVATE mock ../../Core/Inc ../../BSP/Key)
 add_executable(test_input test_input.c ../../App/KeyInput.c ../../App/WatchApp.c
+               ../../App/Pages/UIEvent.c
                ../../BSP/Key/BSP_Key.c "${button_dir}/Button.c" ../../App/Pages/WatchPages.c
                "${page_dir}/PageManager.c" "${resource_dir}/ImageStore.c"
                "${flash_dir}/W25QXX.c" mock/nor.c)
@@ -28,7 +29,12 @@ add_executable(test_image test_image_store.c mock/nor.c "${flash_dir}/W25QXX.c"
 target_include_directories(test_image PRIVATE mock ../../Core/Inc "${flash_dir}" "${resource_dir}")
 add_executable(test_page test_page_manager.c "${page_dir}/PageManager.c")
 target_include_directories(test_page PRIVATE "${page_dir}")
-foreach(target IN ITEMS test_button test_layout test_bsp_key test_input test_flash test_image test_page)
+set(menu_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../Components/MenuModel")
+add_executable(test_ui test_ui.c ../../App/Pages/UIEvent.c "${menu_dir}/MenuModel.c"
+               "${page_dir}/PageManager.c" "${button_dir}/Button.c")
+target_include_directories(test_ui PRIVATE ../../App ../../App/Pages ../../BSP/Key
+                           "${menu_dir}" "${page_dir}" "${button_dir}")
+foreach(target IN ITEMS test_button test_layout test_bsp_key test_input test_flash test_image test_page test_ui)
     set_target_properties(${target} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
@@ -49,8 +55,9 @@ endfunction()
 register_cases(BTN test_button 34)
 add_test(NAME ButtonLayout COMMAND test_layout)
 register_cases(BSP test_bsp_key 11)
-register_cases(INPUT test_input 25)
+register_cases(INPUT test_input 26)
 register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
 register_cases(PAGE test_page 4)
+register_cases(UI test_ui 22)
 set_tests_properties(INPUT-012 PROPERTIES TIMEOUT 5)

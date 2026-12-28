@@ -86,6 +86,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/W25QXX/W25QXX.c
     Components/Resource/ImageStore.c
     Components/PageManager/PageManager.c
+    Components/MenuModel/MenuModel.c
+    App/Pages/UIEvent.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c
@@ -103,6 +105,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages
     Components/Resource
     Components/PageManager
+    Components/MenuModel
     Components/Button
     Components/Log
     BSP/Key

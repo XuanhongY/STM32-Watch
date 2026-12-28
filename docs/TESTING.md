@@ -183,3 +183,11 @@
 本地 MSVC 19.44 的 Debug、Release 均 125/125。ARM GCC 14.3.1 干净构建的 Debug 为 Flash/SRAM 43072/18488 B，Release 为 36880/18480 B，独立 GalleryDemo 为 45360/18528 B。三套配置检查和静态分析各通过 19/19。DebugFull 的配置检查和静态分析通过，链接请求 69060 B Flash，超出 3524 B，报告见 build/DebugFull/gallery-build.log。
 
 **Gallery 硬件功能验收通过。** 开发者确认本轮测试全部通过，覆盖启动、显式安装演示图片、断电重启后的图片持久化、重复安装保护和按键逐级返回。验收反馈未附 SPI 抓包或队列、栈及堆的测量数值。
+
+## UI Phase 1 本地回归
+
+- UI-001～011 检查 PRESS、短按、长按、组合位、连发、非法输入、SYNC、tick 回绕、按住隔离和真实 Button 时间序列。UI-012～020 检查循环、停止、空表、单项、四行可见性、恢复、禁用项、无效参数及 10000 次移动。UI-021～022 检查单次派发导航限制和页面表索引。原 PAGE-001～004 保留。
+- INPUT-026 用 WatchPages 注入同 tick 确认与方向键按下，再在新页释放方向键。下一次确认应进入 Gallery。此为合成输入顺序，未作为实板复现。原 INPUT-021～025 继续验证表盘恢复和 Gallery。
+- Red 首轮空实现失败 21/22，补充 UI-009 释放后重新按下的正向断言后失败 22/22。Green 两套均 147/147。新增 INPUT-026 在旧入口失败于 WatchPages_HasWork()，复用 UIEventGate 后 Debug 148/148。Refactor 提取窗口调整和导航消费逻辑后，MSVC Debug、Release 各 148/148。日志在 build/ui-host-Debug 和 build/ui-host-Release，未纳入版本管理。
+- ARM GCC 14.3.1 同工具链干净构建。Debug Flash 43072 → 43168 B，SRAM 18488 B。Release Flash 36880 → 36956 B，SRAM 18480 B。DebugFull 请求 69280 B，超限 3744 B，见 build/DebugFull/ui-build.log。三套配置检查通过，静态分析各 21/21。当前仅链接事件屏障和已使用的页面管理逻辑。未调用的映射、菜单模型和 ID 查表入口由链接器裁剪。
+- 待实板复查现有文字菜单短按、Gallery 翻页、长按逐级返回、Home 首帧全刷及 RTC 秒位更新。新菜单尚未接入显示。

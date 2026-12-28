@@ -1,4 +1,5 @@
 #include "WatchPages.h"
+#include "UIEvent.h"
 #include "PageManager.h"
 #include "ImageStore.h"
 #include "W25QXX.h"
@@ -19,9 +20,9 @@ static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
 static const Page gallery = {.enter = gallery_enter, .event = gallery_event,
                              .update = gallery_update, .render = gallery_render};
-static uint32_t transition_at;
-static uint8_t held_at_transition, menu_choice;
-static bool transitioned, dirty;
+static UIEventGate gate;
+static uint8_t menu_choice;
+static bool dirty;
 static ImageIndex index;
 static ImageReader reader;
 static uint16_t picture;
@@ -165,8 +166,7 @@ static bool gallery_render(void)
 void WatchPages_Init(void)
 {
     menu_choice = 0;
-    held_at_transition = 0;
-    transitioned = false;
+    gate = (UIEventGate){0};
     PageManager_Init(&pages, &home);
 }
 
@@ -177,17 +177,11 @@ bool WatchPages_IsHome(void)
 
 bool WatchPages_Event(const KeyEvent_t *event)
 {
-    uint8_t held_before = held_at_transition;
-    held_at_transition &= event->pressed_mask;
-    if (event->timestamp_ms != transition_at) transitioned = false;
-    if (event->key_id >= KEY_ID_COUNT || !event->events || transitioned ||
-        (held_before & (1U << event->key_id))) return false;
+    if (!UIEvent_Accept(&gate, event)) return false;
     const Page *previous = PageManager_Current(&pages);
     PageManager_Event(&pages, event);
     if (PageManager_Current(&pages) == previous) return false;
-    held_at_transition = event->pressed_mask;
-    transition_at = event->timestamp_ms;
-    transitioned = true;
+    UIEvent_OnTransition(&gate, event);
     return true;
 }
 

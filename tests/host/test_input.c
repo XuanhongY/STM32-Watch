@@ -1,5 +1,6 @@
 #include "KeyInput.h"
 #include "WatchApp.h"
+#include "WatchPages.h"
 #include "BSP_Key.h"
 #include "WatchFace.h"
 #include "OLED_Text.h"
@@ -349,6 +350,16 @@ int main(int argc, char **argv)
         CHECK(count == 4 && fifo[2].events == BUTTON_EVENT_REPEAT);
         CHECK(fifo[3].timestamp_ms == 1980);
         break;
+    case 26: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        WatchPages_Init();
+        CHECK(WatchPages_Event(&(KeyEvent_t){100, tap, KEY_ID_OK, 0}));
+        CHECK(!WatchPages_Event(&(KeyEvent_t){100, BUTTON_EVENT_PRESS, KEY_ID_DOWN, 2}));
+        CHECK(!WatchPages_Event(&(KeyEvent_t){150, tap, KEY_ID_DOWN, 0}));
+        CHECK(WatchPages_Event(&(KeyEvent_t){200, tap, KEY_ID_OK, 0}));
+        CHECK(WatchPages_HasWork()); /* Gallery, not Home */
+        break;
+    }
     case 21:
     case 22:
     case 23:
