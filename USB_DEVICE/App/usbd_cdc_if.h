@@ -52,6 +52,11 @@
 #define APP_RX_DATA_SIZE  1024
 #define APP_TX_DATA_SIZE  1024
 /* USER CODE BEGIN EXPORTED_DEFINES */
+/* One FS OUT packet per rearm. TX owns one complete log until completion. */
+#undef APP_RX_DATA_SIZE
+#undef APP_TX_DATA_SIZE
+#define APP_RX_DATA_SIZE CDC_DATA_FS_OUT_PACKET_SIZE
+#define APP_TX_DATA_SIZE 128U
 
 /* USER CODE END EXPORTED_DEFINES */
 

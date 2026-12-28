@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+_Static_assert(LOG_MAX_LEN <= APP_TX_DATA_SIZE, "CDC TX must hold a full log line");
+
 static uint32_t dropped;
 
 static void count_drop(void)

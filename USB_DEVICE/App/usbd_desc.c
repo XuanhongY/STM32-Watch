@@ -71,6 +71,16 @@
 #define USBD_INTERFACE_STRING_FS     "CDC Interface"
 
 /* USER CODE BEGIN PRIVATE_DEFINES */
+/* Shared scratch space for USBD_GetString. The serial number has its own buffer. */
+#undef USBD_MAX_STR_DESC_SIZ
+#define USBD_MAX_STR_DESC_SIZ 64U
+/* Each input byte expands to two bytes. sizeof includes the NUL, covering the header. */
+#define CHECK_STRING_SIZE(s) _Static_assert(2U * sizeof(s) <= USBD_MAX_STR_DESC_SIZ, #s " too long")
+CHECK_STRING_SIZE(USBD_MANUFACTURER_STRING);
+CHECK_STRING_SIZE(USBD_PRODUCT_STRING_FS);
+CHECK_STRING_SIZE(USBD_CONFIGURATION_STRING_FS);
+CHECK_STRING_SIZE(USBD_INTERFACE_STRING_FS);
+#undef CHECK_STRING_SIZE
 
 /* USER CODE END PRIVATE_DEFINES */
 
