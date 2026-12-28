@@ -1,6 +1,52 @@
 #include "UIWidgets.h"
 #include "OLED_Text.h"
 #include "MenuModel.h"
+#include <string.h>
+
+static void centered(int16_t x, int16_t y, const char *label, uint8_t color)
+{
+    OLED_DrawString((int16_t)(x - (int)strlen(label) * 3), y, label, color);
+}
+
+static void dialog_frame(void)
+{
+    OLED_Clear();
+    OLED_DrawRoundRect(2, 2, 124, 60, 7, OLED_WHITE);
+}
+
+void UI_DrawConfirmDialog(const char *title, const char *cancel, const char *confirm, bool selected)
+{
+    dialog_frame();
+    OLED_DrawTriangle(64, 6, 55, 20, 73, 20, OLED_WHITE);
+    OLED_DrawVLine(64, 11, 5, OLED_WHITE);
+    OLED_DrawPixel(64, 18, OLED_WHITE);
+    centered(64, 25, title, OLED_WHITE);
+    OLED_FillRoundRect(selected ? 67 : 11, 39, 50, 16, 5, OLED_WHITE);
+    centered(36, 43, cancel, selected ? OLED_WHITE : OLED_BLACK);
+    centered(92, 43, confirm, selected ? OLED_BLACK : OLED_WHITE);
+}
+
+void UI_DrawReset(ResetView view)
+{
+    if (view == RESET_CANCEL || view == RESET_CONFIRM) {
+        UI_DrawConfirmDialog("Reset Settings?", "Cancel", "Reset", view == RESET_CONFIRM);
+        return;
+    }
+    dialog_frame();
+    if (view == RESET_BUSY) {
+        for (int16_t x = 54; x <= 74; x += 10) OLED_FillCircle(x, 21, 2, OLED_WHITE);
+        centered(64, 34, "Resetting...", OLED_WHITE);
+    } else if (view == RESET_DONE) {
+        OLED_DrawLine(56, 21, 62, 27, OLED_WHITE);
+        OLED_DrawLine(62, 27, 73, 16, OLED_WHITE);
+        centered(64, 36, "Reset Done", OLED_WHITE);
+    } else {
+        OLED_DrawLine(59, 10, 69, 20, OLED_WHITE);
+        OLED_DrawLine(59, 20, 69, 10, OLED_WHITE);
+        centered(64, 26, "Reset Failed", OLED_WHITE);
+        centered(64, 43, "OK:Retry Hold:Back", OLED_WHITE);
+    }
+}
 
 #ifdef WATCH_UI_LAYOUT_PREVIEW
 void UI_DrawPageIndicatorSpaced(int16_t y, uint8_t count, uint8_t selected, uint8_t pitch)

@@ -17,6 +17,8 @@ typedef struct {
  * Save may return OK without writing when the requested values are already stored. */
 W25QXX_Result SettingsStore_Load(WatchSettings *settings);
 W25QXX_Result SettingsStore_Save(WatchSettings settings);
+WatchSettings SettingsStore_Defaults(void);
+W25QXX_Result SettingsStore_Reset(void);
 W25QXX_Result SettingsStore_Poll(void);
 bool SettingsStore_HasRecord(void);
 

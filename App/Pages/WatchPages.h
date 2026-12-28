@@ -19,5 +19,6 @@ void WatchPages_ContrastResult(bool applied);
 WatchSettings WatchPages_ConfirmedSettings(void);
 void WatchPages_RestoreSettings(WatchSettings settings);
 void WatchPages_SettingsStatus(SettingsStatus status);
+void WatchPages_ResetResult(bool success);
 
 #endif

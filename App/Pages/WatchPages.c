@@ -42,6 +42,14 @@ static bool date_time_render(void);
 static void system_enter(void);
 static void system_event(const void *event);
 static bool system_render(void);
+static void reset_enter(void);
+static void reset_event(const void *event);
+static void reset_update(void);
+static bool reset_render(void);
+static ResetView reset_view;
+static uint32_t reset_done_at;
+static const Page reset_page = {.enter = reset_enter, .event = reset_event,
+                                .update = reset_update, .render = reset_render};
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
@@ -66,7 +74,8 @@ static const MenuItem settings_items[] = {
     {"Date & Time", SETTINGS_DATE_TIME, false},
     {"Brightness", SETTINGS_BRIGHTNESS, false},
     {"Screen Off", SETTINGS_SCREEN_OFF, false},
-    {"System Info", 4, false}
+    {"System Info", 4, false},
+    {"Reset Settings", 5, false}
 };
 static const MenuDef settings_menu = {
     settings_items, sizeof settings_items / sizeof settings_items[0], MENU_LIST
@@ -173,9 +182,56 @@ static void settings_event(const void *event)
         if (settings_cursor.selected == SETTINGS_BRIGHTNESS) target = &brightness;
         if (settings_cursor.selected == SETTINGS_SCREEN_OFF) target = &screen_off;
         if (settings_cursor.selected == 4) target = &system_page;
+        if (settings_cursor.selected == 5) target = &reset_page;
         PageManager_Push(&pages, target);
     }
     else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+static void reset_enter(void)
+{
+    reset_view = RESET_CANCEL;
+    dirty = true;
+}
+
+static void reset_event(const void *event)
+{
+    if (reset_view == RESET_BUSY || reset_view == RESET_DONE) return;
+    const KeyEvent_t *key = event;
+    UIEvent action = UIEvent_Map(key);
+    if (action == UI_EVENT_BACK || (action == UI_EVENT_CONFIRM && reset_view == RESET_CANCEL)) {
+        PageManager_Pop(&pages);
+    } else if (action == UI_EVENT_CONFIRM) {
+        reset_view = RESET_BUSY;
+        dirty = true;
+        UIEvent_OnTransition(&gate, key);
+        WatchApp_RequestReset();
+    } else if (reset_view != RESET_FAILED && short_press(key) &&
+               (key->key_id == KEY_ID_UP || key->key_id == KEY_ID_DOWN)) {
+        reset_view = reset_view == RESET_CANCEL ? RESET_CONFIRM : RESET_CANCEL;
+        dirty = true;
+    }
+}
+
+void WatchPages_ResetResult(bool success)
+{
+    reset_view = success ? RESET_DONE : RESET_FAILED;
+    reset_done_at = HAL_GetTick();
+    dirty = true;
+}
+
+static void reset_update(void)
+{
+    if (reset_view == RESET_DONE && !dirty && HAL_GetTick() - reset_done_at >= 1000U)
+        PageManager_Pop(&pages);
+}
+
+static bool reset_render(void)
+{
+    if (!dirty) return false;
+    UI_DrawReset(reset_view);
+    dirty = false;
+    return true;
 }
 
 static void system_enter(void)
@@ -396,9 +452,11 @@ static bool settings_render(void)
         if (index_in_menu >= settings_menu.count) break;
         UI_DrawListItem((int16_t)(UI_ROW_HEIGHT * row), settings_items[index_in_menu].label,
                         index_in_menu == settings_cursor.selected);
-        if (row == 0 && settings_status != SETTINGS_STORED) {
+        unsigned badge_row = settings_cursor.first == SETTINGS_BRIGHTNESS ? 2U : 0U;
+        if (row == badge_row && settings_status != SETTINGS_STORED) {
             uint8_t ink = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;
-            OLED_DrawString(74, 4, settings_status == SETTINGS_SAVING ? "SAVING" : "RAM ONLY", ink);
+            OLED_DrawString(74, (int16_t)(4 + UI_ROW_HEIGHT * row),
+                            settings_status == SETTINGS_SAVING ? "SAVING" : "RAM ONLY", ink);
         }
         if (index_in_menu == SETTINGS_BRIGHTNESS) {
             uint8_t color = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;

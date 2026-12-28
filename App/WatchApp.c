@@ -33,6 +33,7 @@ static ScreenIdle screen_idle;
 static bool oled_dark;
 static bool oled_off_pending;
 static bool settings_requested, settings_writing;
+static bool reset_requested, reset_writing;
 bool watch_app_metrics_ready;
 #ifdef WATCH_UI_TIMING
 volatile WatchUiTiming watch_ui_timing;
@@ -83,6 +84,7 @@ void WatchApp_Init(void)
     oled_dark = false;
     oled_off_pending = false;
     settings_requested = settings_writing = false;
+    reset_requested = reset_writing = false;
     watch_app_metrics_ready = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
@@ -244,6 +246,11 @@ void WatchApp_SettingsChanged(void)
     WatchPages_SettingsStatus(SETTINGS_SAVING);
 }
 
+void WatchApp_RequestReset(void)
+{
+    reset_requested = true;
+}
+
 static void service_settings(void)
 {
     W25QXX_Result result;
@@ -252,10 +259,23 @@ static void service_settings(void)
     } else if (settings_requested) {
         settings_requested = false;
         result = SettingsStore_Save(WatchPages_ConfirmedSettings());
+    } else if (reset_requested) {
+        reset_requested = false;
+        reset_writing = true;
+        result = SettingsStore_Reset();
     } else {
         return;
     }
     settings_writing = result == W25QXX_PENDING;
+    if (reset_writing && !settings_writing) {
+        reset_writing = false;
+        if (result == W25QXX_OK) {
+            WatchPages_RestoreSettings(SettingsStore_Defaults());
+            WatchPages_SettingsStatus(SETTINGS_STORED);
+        }
+        WatchPages_ResetResult(result == W25QXX_OK);
+        return;
+    }
     if (!settings_writing && result != W25QXX_OK) LOG("SET", "Save failed %d", (int)result);
     if (!settings_writing && !settings_requested)
         WatchPages_SettingsStatus(result == W25QXX_OK ? SETTINGS_STORED : SETTINGS_RAM_ONLY);
@@ -327,6 +347,6 @@ uint32_t WatchApp_Step(void)
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
     return osKernelGetTickFreq() /
-        (demo_active || settings_writing || settings_requested ||
+        (demo_active || settings_writing || settings_requested || reset_requested ||
          (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
 }

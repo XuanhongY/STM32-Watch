@@ -46,6 +46,8 @@ static uint32_t date_focus;
 static char date_status[24];
 static char settings_badge[12];
 static char system_title[20];
+static char reset_text[20];
+static bool cancel_selected;
 void SystemMetrics_Read(SystemMetrics *m)
 {
     *m = (SystemMetrics){72, 53784, 65536, 18608, 20480, 2800, 2700, 480, 384,
@@ -206,6 +208,7 @@ void OLED_Clear(void)
     date_status[0] = '\0';
     settings_badge[0] = '\0';
     system_title[0] = '\0';
+    reset_text[0] = '\0';
     date_focus = 0;
     placeholder = false;
     memset(list_row, 0, sizeof list_row);
@@ -237,7 +240,9 @@ void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uin
 }
 void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
 {
-    (void)c;
+    if (!strcmp(s, "Cancel")) cancel_selected = c == OLED_BLACK;
+    if (!strncmp(s, "Reset", 5) && strlen(s) < sizeof reset_text)
+        memcpy(reset_text, s, strlen(s) + 1U);
     if (x == 4 && y == 3 && strlen(s) < sizeof system_title)
         memcpy(system_title, s, strlen(s) + 1U);
     if (x == 74 && y == 4 && strlen(s) < sizeof settings_badge)
@@ -665,6 +670,118 @@ int main(int argc, char **argv)
         CHECK(nor_programs == 0 && nor_erases == 0);
         break;
     }
+    case 51:
+    case 52:
+    case 53:
+    case 54:
+    case 55:
+    case 56: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        nor_bytes[0] = 0x53;
+        nor_bytes[sizeof nor_bytes - 1] = 0xA6;
+        CHECK(SettingsStore_Save((WatchSettings){65, 5}) == W25QXX_PENDING);
+        W25QXX_Result result = W25QXX_PENDING;
+        for (unsigned i = 0; i < 70 && result == W25QXX_PENDING; ++i) {
+            tick += 10;
+            result = SettingsStore_Poll();
+        }
+        CHECK(result == W25QXX_OK);
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        if (test == 56) {
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_OK, tap);
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(!strcmp(settings_badge, "SAVING"));
+        }
+        for (unsigned i = 0; i < 5; ++i) key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(cancel_selected && !strcmp(reset_text, "Reset"));
+        if (test == 51) {
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(list_selected[3] && !strcmp(list_row[3], "Reset Settings"));
+            key(KEY_ID_OK, tap);
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            CHECK(!cancel_selected);
+            tick += 5100;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1);
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            queue_key(KEY_ID_OK, tap, 0);
+            WatchApp_Wait(10);
+            WatchApp_Step();
+            WatchApp_Wait(10);
+            WatchApp_Step();
+            CHECK(!cancel_selected && !strcmp(reset_text, "Reset"));
+            key(KEY_ID_OK, back);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(cancel_selected && nor_erases == 1 && nor_programs == 2);
+            break;
+        }
+        if (test == 53) nor_present = false;
+        if (test == 54) nor_verify_mismatch = 3;
+        if (test == 55) {
+            nor_cut_program = 4;
+            nor_cut_bytes = 2;
+        }
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(WatchPages_ScreenOffSeconds() == 5);
+        if (test != 53) {
+            CHECK(!strcmp(reset_text, "Resetting..."));
+            key(KEY_ID_OK, tap);
+            key(KEY_ID_OK, back);
+        }
+        for (unsigned i = 0; i < (test == 56 ? 110U : 60U); ++i) {
+            tick += 10;
+            WatchApp_Step();
+        }
+        WatchSettings saved;
+        if (test >= 53 && test <= 55) {
+            CHECK(!strcmp(reset_text, "Reset Failed"));
+            CHECK(WatchPages_ScreenOffSeconds() == 5 && WatchPages_BrightnessTarget() == 65);
+            Nor_PowerCycle();
+            CHECK(SettingsStore_Load(&saved) == W25QXX_OK && saved.brightness == 65 &&
+                  saved.screen_off_seconds == 5);
+            key(KEY_ID_OK, tap);
+            for (unsigned i = 0; i < 60; ++i) {
+                tick += 10;
+                WatchApp_Step();
+            }
+        }
+        CHECK(!strcmp(reset_text, "Reset Done") && contrast_value == 128);
+        CHECK(WatchPages_ScreenOffSeconds() == 30 && !rtc_writes);
+        CHECK(nor_bytes[0] == 0x53 && nor_bytes[sizeof nor_bytes - 1] == 0xA6);
+        tick += 1100;
+        WatchApp_Step();
+        CHECK(list_selected[3] && !strcmp(list_row[3], "Reset Settings"));
+        unsigned erases = nor_erases, programs = nor_programs;
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(reset_text, "Reset Done") && erases == nor_erases && programs == nor_programs);
+        Nor_PowerCycle();
+        CHECK(SettingsStore_Load(&saved) == W25QXX_OK && saved.brightness == 50 &&
+              saved.screen_off_seconds == 30 && SettingsStore_HasRecord());
+        break;
+    }
     case 50: {
         const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
         const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
@@ -901,10 +1018,15 @@ int main(int argc, char **argv)
         WatchApp_Step();
         CHECK(!strcmp(list_row[0], "Date & Time") && !list_selected[0]);
         CHECK(!strcmp(list_row[3], "System Info") && list_selected[3]);
-        frames = oled_frames;
-        key(KEY_ID_DOWN, tap);
-        WatchApp_Step();
-        CHECK(oled_frames == frames);
+        if (test == 30) {
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            CHECK(!strcmp(list_row[3], "Reset Settings") && list_selected[3]);
+            frames = oled_frames;
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            CHECK(oled_frames == frames);
+        }
         if (test == 31) {
             key(KEY_ID_OK, tap);
             WatchApp_Step();

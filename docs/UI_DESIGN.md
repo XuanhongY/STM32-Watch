@@ -50,7 +50,7 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 
 16 px 行高保留字形上下各 4 px，四行视图采用无标题布局。需要标题及值列的业务可另行确定紧凑视图。
 
-Settings 顺序为 Watch Face、Date & Time、Brightness、Screen Off、System Info。列表到端停止，移出窗口才滚动。短按 OK 打开对应详情或编辑页。长按 OK 从详情回列表，再退回一级菜单。返回详情父页或在同一次开机中重进 Settings 时均保留选择与滚动窗口。默认 Button 配置在确认按下后 800 ms 产生 LONG，约 950 ms 产生首次 REPEAT，随后每 150 ms 连发。实际时刻受 10 ms 采样影响。
+Settings 顺序为 Watch Face、Date & Time、Brightness、Screen Off、System Info、Reset Settings。恢复弹窗默认选中 Cancel，短按 UP 或 DOWN 切换，短按 OK 确认，长按 OK 取消。保存期间忽略重复输入，成功提示约一秒后返回，失败可短按 OK 重试。列表到端停止，移出窗口才滚动。短按 OK 打开对应详情或编辑页。长按 OK 从详情回列表，再退回一级菜单。返回详情父页或在同一次开机中重进 Settings 时均保留选择与滚动窗口。默认 Button 配置在确认按下后 800 ms 产生 LONG，约 950 ms 产生首次 REPEAT，随后每 150 ms 连发。实际时刻受 10 ms 采样影响。
 
 ## 编辑与反馈
 

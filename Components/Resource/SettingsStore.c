@@ -97,29 +97,32 @@ static W25QXX_Result latest(Record *record)
     return W25QXX_OK;
 }
 
+WatchSettings SettingsStore_Defaults(void)
+{
+    return (WatchSettings){SETTINGS_BRIGHTNESS_DEFAULT, settings_timeout_options[SETTINGS_TIMEOUT_DEFAULT_INDEX]};
+}
+
 W25QXX_Result SettingsStore_Load(WatchSettings *settings)
 {
     if (!settings) return W25QXX_ERROR_PARAM;
     if (job.phase != IDLE) return W25QXX_ERROR_BUSY;
-    Record record = {{SETTINGS_BRIGHTNESS_DEFAULT, settings_timeout_options[SETTINGS_TIMEOUT_DEFAULT_INDEX]},
-                      0, 0, false};
+    Record record = {.values = SettingsStore_Defaults()};
     W25QXX_Result result = latest(&record);
     has_record = result == W25QXX_OK && record.valid;
     if (result == W25QXX_OK) *settings = record.values;
     return result;
 }
 
-W25QXX_Result SettingsStore_Save(WatchSettings settings)
+static W25QXX_Result save_values(WatchSettings settings, bool require_record)
 {
     if (!valid(settings)) return W25QXX_ERROR_PARAM;
     if (job.phase != IDLE) return W25QXX_ERROR_BUSY;
     /* Rescan on every new transaction, including after an uncertain commit. */
-    Record record = {{SETTINGS_BRIGHTNESS_DEFAULT, settings_timeout_options[SETTINGS_TIMEOUT_DEFAULT_INDEX]},
-                      0, 0, false};
+    Record record = {.values = SettingsStore_Defaults()};
     W25QXX_Result result = latest(&record);
     if (result != W25QXX_OK) return result;
     has_record = record.valid;
-    if (settings.brightness == record.values.brightness &&
+    if ((!require_record || record.valid) && settings.brightness == record.values.brightness &&
         settings.screen_off_seconds == record.values.screen_off_seconds) return W25QXX_OK;
 
     job.slot = record.valid ? (uint8_t)(1U - record.slot) : 0;
@@ -134,6 +137,16 @@ W25QXX_Result SettingsStore_Save(WatchSettings settings)
     result = W25QXX_StartSettingsErase(job.slot);
     if (result == W25QXX_PENDING) job.phase = ERASE;
     return result;
+}
+
+W25QXX_Result SettingsStore_Save(WatchSettings settings)
+{
+    return save_values(settings, false);
+}
+
+W25QXX_Result SettingsStore_Reset(void)
+{
+    return save_values(SettingsStore_Defaults(), true);
 }
 
 static W25QXX_Result start_body(void)

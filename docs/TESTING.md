@@ -364,3 +364,11 @@ Version 的版本号取最近可达的正式 tag，Git 不可用时回退到 v0.
 | HSYS-03 | 完成一次 Gallery 扫描，再进入 Storage；检查 Version | Gallery 数字取扫描缓存，SPI 无因 System 页面产生的访问。Version 与本次构建匹配 |
 
 用户确认 Phase 3E-1 系统信息页面实板功能验收通过。未提供的具体水位、时序和逐项测量值保留 PENDING。
+
+## Phase 3E-2 Reset Settings
+
+基线 `a6e753f`。Host Debug 231/231，INPUT-051～056 覆盖两种取消、熄屏唤醒、保存互斥、失败重试、提交标记中断、重读默认记录、重复恢复去重和图片分区边界及 RTC 写入保护。Debug Flash 56844 B、SRAM 18632 B。预览命令为 `python tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3e2-preview --reset`。
+
+实板待验收。先保存 65% 和 5 秒，打开 Settings 末项确认默认 Cancel，选中 Reset 后等待熄屏，用 OK 唤醒应保留原选择。长按取消，检查两个设置仍有效。再次进入并确认 Reset，观察 Resetting、Reset Done 和自动返回。复位检查 50% 和 30 秒，核对图片及 RTC。重复恢复时已提交的默认记录应复用。断电移除 Flash 后启动，恢复应提示 Reset Failed，短按重试或长按返回。
+
+恢复只提交设置快照。首次没有有效记录时显式恢复会创建默认记录。若标记完整但最终读回通信失败，本次保留运行配置并提示失败，重试或重启时以重新校验后的最新记录为准。

@@ -152,6 +152,14 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 3 && strcmp(argv[2], "--reset") == 0) {
+        static const char *const names[] = {"cancel", "reset", "resetting", "done", "failed"};
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+            UI_DrawReset((ResetView)i);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
     if (argc == 3 && strcmp(argv[2], "--system") == 0) {
         static const char *const names[] = {"device", "memory", "storage", "version", "heap", "stack", "system-list"};
         const SystemMetrics sample = {72, 53784, 65536, 18608, 20480, 2800, 2700, 480, 384,

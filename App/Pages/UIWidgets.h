@@ -25,6 +25,10 @@ void UI_DrawPageIndicatorSpaced(int16_t y, uint8_t count, uint8_t selected, uint
 #endif
 /* 固定高 16 px。重绘整行，过长的标签裁至完整字符。 */
 void UI_DrawListItem(int16_t y, const char *label, bool selected);
+/* Short ASCII labels: title up to 18 chars, actions up to 7 each. */
+void UI_DrawConfirmDialog(const char *title, const char *cancel, const char *confirm, bool selected);
+typedef enum { RESET_CANCEL, RESET_CONFIRM, RESET_BUSY, RESET_DONE, RESET_FAILED } ResetView;
+void UI_DrawReset(ResetView view);
 void UI_DrawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
                         int32_t minimum, int32_t maximum, int32_t value);
 void UI_DrawLargeNumber(uint8_t value, bool percent_suffix, int16_t right, int16_t top);

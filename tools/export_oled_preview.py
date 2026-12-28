@@ -67,6 +67,7 @@ def main() -> None:
     mode.add_argument("--screen-off", action="store_true", help="Export four Screen Off frames")
     mode.add_argument("--date-time", action="store_true", help="Export seven Date & Time frames")
     mode.add_argument("--system", action="store_true", help="Export the System menu and details")
+    mode.add_argument("--reset", action="store_true", help="Export reset dialog states")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
         parser.error("--scale must be in 2..12")
@@ -83,6 +84,8 @@ def main() -> None:
         command.append("--date-time")
     if args.system:
         command.append("--system")
+    if args.reset:
+        command.append("--reset")
     subprocess.run(command, check=True)
 
     def export_frame(name: str) -> list[bytes]:
@@ -90,6 +93,11 @@ def main() -> None:
         write_png(args.output / f"{name}.png", frame)
         write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(frame, args.scale))
         return frame
+
+    if args.reset:
+        frames = [export_frame(name) for name in ("cancel", "reset", "resetting", "done", "failed")]
+        write_png(args.output / "reset-overview.png", scale_rows(contact_sheet(frames, 2), args.scale))
+        return
 
     if args.system:
         names = ("system-list", "device", "memory", "heap", "stack", "storage", "version")

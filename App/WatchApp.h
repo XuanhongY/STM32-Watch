@@ -18,6 +18,7 @@ typedef enum { WATCH_TIME_VALID, WATCH_TIME_OUT_OF_RANGE, WATCH_TIME_UNAVAILABLE
 WatchTimeResult WatchApp_ReadTime(WatchDateTime *time);
 bool WatchApp_CommitTime(const WatchDateTime *time);
 void WatchApp_SettingsChanged(void);
+void WatchApp_RequestReset(void);
 
 #ifdef WATCH_UI_TIMING
 typedef struct {
