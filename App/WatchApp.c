@@ -162,6 +162,25 @@ static void read_clock(WatchDateTime *now)
     }
 }
 
+WatchTimeResult WatchApp_ReadTime(WatchDateTime *time)
+{
+    HAL_StatusTypeDef status = WatchRTC_Get(time);
+    if (status != HAL_OK && !WatchRTC_TimeInvalid()) return WATCH_TIME_UNAVAILABLE;
+    /* An explicit read can observe recovery before the scheduled reprobe. */
+    app.rtc_ready = 1;
+    app.rtc_wait = 0;
+    return status == HAL_OK ? WATCH_TIME_VALID : WATCH_TIME_OUT_OF_RANGE;
+}
+
+bool WatchApp_CommitTime(const WatchDateTime *time)
+{
+    if (WatchRTC_Set(time) != HAL_OK) return false;
+    app.rtc_ready = 1;
+    app.rtc_wait = 0;
+    app.screen = EMPTY;
+    return true;
+}
+
 static void display_failed(void)
 {
     app.screen = EMPTY;

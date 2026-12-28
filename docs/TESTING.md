@@ -308,3 +308,21 @@ Phase 3A 已封存为 `d8573a0`。本轮 Host Debug 196/196，包含六张既有
 | HUI-28 | 在受控条件下注入 OLED 开关命令失败并恢复总线 | 关屏失败只重试关闭命令，开屏失败恢复后重画。确认无误操作 | PENDING |
 
 预览导出命令为 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3b-preview --screen-off`。输出包括原始显存、原图、6 倍单图及总览，四档为 5s、30s、120s、Never。
+
+## Phase 3C 日期时间编辑
+
+基线为 `3cf3340`。用户确认 Phase 3C 日期时间编辑实板功能验收通过。未单独提供逐项实板记录及故障注入结果。封存复核中 Host Debug / Release 各 203/203，含六张既有 Golden。WatchCalendar 检查日期边界和 36,525 天的换算往返。WatchRtcCounter 在寄存器替身上运行生产 RTC 驱动，覆盖跨午夜、无效计数、写入前后超时、读回不一致和有效标记写入。INPUT-042～046 覆盖草稿隔离、确认、取消、故障及显式重试、熄屏后保留编辑、Settings 恢复和无效日期主动校时。
+
+标准 Firmware Debug / Release 构建通过，静态分析各 32/32。链接器报告 Debug Flash 51548 B、Release Flash 44664 B，静态 SRAM 均为 18584 B。相对 Phase 3B，Debug Flash 增加 1540 B，静态 SRAM 增加 8 B。RTC 写入完成时序、功耗和任务栈水位保留 PENDING。
+
+预览执行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3c-preview --date-time`。七个字段状态使用同一固件渲染器，输出 128×64 PNG、各自的 6 倍图和总览。
+
+实板使用 `build/Debug/Watch.elf`，验收后把 RTC 校回实际时间。
+
+| 编号 | 操作 | 预期 | 状态 |
+|---|---|---|---|
+| HUI-29 | 打开 Settings → Date & Time，依次编辑并确认，返回表盘 | 日期和时间均生效，列表保留 Date & Time 选中位置 | PENDING |
+| HUI-30 | 设为 2028-02-29 23:59:55，回表盘等待跨日，再复位 | 日期进到 2028-03-01，若备份域保持供电则复位后继续走时 | PENDING |
+| HUI-31 | 编辑 2028-02-29，将年改为 2029，再在任意字段长按退出 | 草稿修正为 2029-02-28，退出后表盘按原设定继续走时 | PENDING |
+| HUI-32 | 在编辑分或秒时等待熄屏，长按 OK 唤醒后释放 | 草稿和高亮保留，唤醒动作不触发保存、切字段或取消 | PENDING |
+| HUI-33 | 在受控条件下注入 RTC 读写失败并恢复时钟可用性 | 读取失败提供重试；写入结果未确认时保留草稿，不自动重写或跳出，用户可重试或退出重读 | PENDING |

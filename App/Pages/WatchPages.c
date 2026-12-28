@@ -6,6 +6,7 @@
 #include "UIWidgets.h"
 #include "UIBrightness.h"
 #include "UIScreenOff.h"
+#include "UIDateTime.h"
 #include "ValueEditor.h"
 #include "PageManager.h"
 #include "ImageStore.h"
@@ -34,6 +35,9 @@ static bool brightness_render(void);
 static void screen_off_enter(void);
 static void screen_off_event(const void *event);
 static bool screen_off_render(void);
+static void date_time_enter(void);
+static void date_time_event(const void *event);
+static bool date_time_render(void);
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
@@ -49,12 +53,14 @@ static const Page brightness = {.enter = brightness_enter, .event = brightness_e
                                 .render = brightness_render};
 static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_event,
                                  .render = screen_off_render};
-enum { SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3, BRIGHTNESS_DEFAULT = 50,
+static const Page date_time = {.enter = date_time_enter, .event = date_time_event,
+                                .render = date_time_render};
+enum { SETTINGS_DATE_TIME = 1, SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3, BRIGHTNESS_DEFAULT = 50,
        SCREEN_OFF_DEFAULT_INDEX = 3 };
 static const uint8_t timeout_seconds[] = {5, 10, 15, 30, 60, 120, 0};
 static const MenuItem settings_items[] = {
     {"Watch Face", 0, false},
-    {"Date & Time", 1, false},
+    {"Date & Time", SETTINGS_DATE_TIME, false},
     {"Brightness", SETTINGS_BRIGHTNESS, false},
     {"Screen Off", SETTINGS_SCREEN_OFF, false},
     {"System Info", 4, false}
@@ -67,6 +73,9 @@ static MenuCursor menu_cursor;
 static MenuCursor settings_cursor;
 static ValueEditor brightness_editor;
 static ValueEditor screen_off_editor;
+static WatchDateTime date_draft;
+static uint8_t date_field;
+static uint8_t date_view;
 static uint8_t screen_off_index = SCREEN_OFF_DEFAULT_INDEX;
 static uint8_t brightness_confirmed = BRIGHTNESS_DEFAULT;
 static bool contrast_applied = true;
@@ -152,11 +161,65 @@ static void settings_event(const void *event)
     if (action == UI_EVENT_BACK) PageManager_Pop(&pages);
     else if (action == UI_EVENT_CONFIRM) {
         const Page *target = &settings_detail;
+        if (settings_cursor.selected == SETTINGS_DATE_TIME) target = &date_time;
         if (settings_cursor.selected == SETTINGS_BRIGHTNESS) target = &brightness;
         if (settings_cursor.selected == SETTINGS_SCREEN_OFF) target = &screen_off;
         PageManager_Push(&pages, target);
     }
     else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+static void date_time_enter(void)
+{
+    date_field = DATE_EDIT_YEAR;
+    WatchTimeResult status = WatchApp_ReadTime(&date_draft);
+    if (status == WATCH_TIME_VALID) date_view = DATE_VIEW_EDIT;
+    else date_view = status == WATCH_TIME_OUT_OF_RANGE ? DATE_VIEW_OUT_OF_RANGE : DATE_VIEW_READ_ERROR;
+    dirty = true;
+}
+
+static void date_time_confirm(void)
+{
+    if (date_view == DATE_VIEW_READ_ERROR) {
+        date_time_enter();
+    } else if (date_view == DATE_VIEW_OUT_OF_RANGE) {
+        /* An explicit user action starts a fresh draft for an invalid counter. */
+        date_draft = (WatchDateTime){WATCH_YEAR_MIN, 1, 1, 0, 0, 0};
+        date_view = DATE_VIEW_EDIT;
+        dirty = true;
+    } else if (date_field < DATE_EDIT_CONFIRM) {
+        ++date_field;
+        dirty = true;
+    } else if (WatchApp_CommitTime(&date_draft)) {
+        PageManager_Pop(&pages);
+    } else {
+        date_view = DATE_VIEW_WRITE_ERROR;
+        dirty = true;
+    }
+}
+
+static void date_time_event(const void *event)
+{
+    const KeyEvent_t *key = event;
+    UIEvent action = UIEvent_Map(key);
+    if (action == UI_EVENT_BACK) {
+        PageManager_Pop(&pages);
+    } else if (action == UI_EVENT_CONFIRM) {
+        date_time_confirm();
+    } else if (date_view == DATE_VIEW_EDIT && key->key_id <= KEY_ID_DOWN &&
+               (short_press(key) || action == UI_EVENT_PREV_REPEAT ||
+                action == UI_EVENT_NEXT_REPEAT)) {
+        if (DateTimeEditor_Adjust(&date_draft, (DateTimeField)date_field, key->key_id == KEY_ID_UP))
+            dirty = true;
+    }
+}
+
+static bool date_time_render(void)
+{
+    if (!dirty) return false;
+    UIDateTime_Draw(&date_draft, (DateTimeField)date_field, (DateTimeView)date_view);
+    dirty = false;
+    return true;
 }
 
 uint16_t WatchPages_ScreenOffSeconds(void)

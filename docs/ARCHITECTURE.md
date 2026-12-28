@@ -48,7 +48,9 @@ flowchart TD
 | BSP/OLED | 私有显存、裁剪、页寻址与传输 | 决定何时变更秒位 |
 | Components/Log | 格式化和 USB 输出 | 控制业务状态 |
 
-目前 WatchFace.h 通过 WatchRTC.h 使用 WatchDateTime，接口仍返回 HAL_StatusTypeDef。第一轮保留接口。引入第二个时间源或主机测试受阻时，将日期类型提到共享的 WatchTime.h，RTC 和表盘分别包含它。BSP 不反向依赖 App。
+WatchDateTime 和公历换算由纯 C 的 Components/WatchCalendar 提供。F103 RTC 保存自 2000-01-01 起的秒数。WatchRTC 一次读取 32 位计数并转换为完整日期和时间，读取期间低 16 位进位时重取。现有表盘直接消费快照，当前功能无需星期。
+
+Date & Time 编辑页由应用任务调度，经 WatchApp 读取一致快照并编辑草稿，RTC 持续走时。保存时通过 WatchRTC 在同一配置窗口提交计数器高低两半，等待写入结束并检查读回值，再记录 DR1 的有效标记。每次写等待上限为 25 ms。读回接受目标计数或已前进一秒的计数。写入阶段超时或读回异常提示结果未确认，保留草稿供用户手动重试，也可以返回并重新读取。无自动回滚和备份域重置。现有 LSE 与备份域配置保留。
 
 ## 02 将屏幕视为可能失效的副本
 

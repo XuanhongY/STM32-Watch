@@ -93,6 +93,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages/UIWidgets.c
     App/Pages/UIBrightness.c
     App/Pages/UIScreenOff.c
+    App/Pages/DateTimeEditor.c
+    App/Pages/UIDateTime.c
     App/Pages/UIIcons.c
     App/Pages/UIMainMenu.c
     Components/Button/Button.c
@@ -103,6 +105,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
     BSP/RTC/WatchRTC.c
+    Components/WatchCalendar/WatchCalendar.c
     Components/WatchFace/WatchFace.c
 )
 
@@ -121,6 +124,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/W25QXX
     BSP/OLED
     BSP/RTC
+    Components/WatchCalendar
     Components/WatchFace
 )
 

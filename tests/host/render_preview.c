@@ -5,6 +5,7 @@
 #include "UIWidgets.h"
 #include "UIBrightness.h"
 #include "UIScreenOff.h"
+#include "UIDateTime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,6 +151,15 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 3 && strcmp(argv[2], "--date-time") == 0) {
+        static const char *const names[] = {"year", "month", "day", "hour", "minute", "second", "confirm"};
+        const WatchDateTime example = {2028, 2, 29, 23, 58, 45};
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+            UIDateTime_Draw(&example, (DateTimeField)i, DATE_VIEW_EDIT);
+            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
     if (argc == 3 && strcmp(argv[2], "--screen-off") == 0) {
         static const uint16_t values[] = {5, 30, 120, 0};
         static const char *const names[] = {"screen-off-005", "screen-off-030",

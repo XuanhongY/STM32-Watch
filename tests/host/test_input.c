@@ -37,6 +37,12 @@ static bool placeholder;
 static unsigned fail_frames;
 static unsigned display_off_calls, display_on_calls, fail_display_on, fail_display_off;
 static uint8_t rtc_second;
+static WatchDateTime rtc_time = {2024, 2, 29, 23, 59, 59};
+static WatchDateTime last_face;
+static unsigned rtc_writes;
+static bool rtc_read_fail, rtc_out_of_range, rtc_write_fail;
+static uint32_t date_focus;
+static char date_status[24];
 static uint8_t contrast_value = 128;
 static uint32_t displayed_brightness;
 static uint32_t drawn_number;
@@ -189,6 +195,8 @@ void OLED_Clear(void)
 {
     menu_label[0] = '\0';
     detail_label[0] = '\0';
+    date_status[0] = '\0';
+    date_focus = 0;
     placeholder = false;
     memset(list_row, 0, sizeof list_row);
     memset(list_selected, 0, sizeof list_selected);
@@ -212,7 +220,8 @@ void OLED_DrawChar(int16_t x, int16_t y, char ch, uint8_t color)
 }
 void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uint8_t color)
 {
-    (void)x; (void)y; (void)color;
+    (void)x;
+    if ((y == 19 || y == 34) && color == OLED_BLACK) date_focus = value;
     drawn_number = value;
     drawn_min_digits = min_digits;
 }
@@ -223,6 +232,8 @@ void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
     if (y == 27 && strlen(s) < sizeof message) memcpy(message, s, strlen(s) + 1U);
     if (y == 43 && strlen(s) < sizeof menu_label) memcpy(menu_label, s, strlen(s) + 1U);
     if (y == 28 && strlen(s) < sizeof detail_label) memcpy(detail_label, s, strlen(s) + 1U);
+    if ((y == 27 || y == 46 || y == 52) && strlen(s) < sizeof date_status)
+        memcpy(date_status, s, strlen(s) + 1U);
     if (strcmp(s, "Coming soon") == 0) placeholder = true;
 }
 bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH])
@@ -237,16 +248,36 @@ HAL_StatusTypeDef WatchRTC_Init(void)
     ++rtc_calls;
     return test == 11 && rtc_calls == 1 ? HAL_ERROR : HAL_OK;
 }
-uint8_t WatchRTC_TimeInvalid(void) { return 0; }
+uint8_t WatchRTC_TimeInvalid(void) { return rtc_out_of_range; }
 HAL_StatusTypeDef WatchRTC_Get(WatchDateTime *t)
 {
+    if (rtc_read_fail || rtc_out_of_range) return HAL_ERROR;
+    if (test >= 42) {
+        *t = rtc_time;
+        return HAL_OK;
+    }
     *t = (WatchDateTime){2026, 1, 1, 0, 0, rtc_second};
+    return HAL_OK;
+}
+HAL_StatusTypeDef WatchRTC_Set(const WatchDateTime *t)
+{
+    ++rtc_writes;
+    if (rtc_write_fail) {
+        /* A failure after submission leaves the physical result uncertain. */
+        rtc_time = *t;
+        return HAL_TIMEOUT;
+    }
+    rtc_time = *t;
+    rtc_out_of_range = false;
     return HAL_OK;
 }
 HAL_StatusTypeDef WatchFace_Update(const WatchDateTime *now, const WatchDateTime *prev)
 {
-    CHECK(now->year == 2026);
-    CHECK(now->second == rtc_second);
+    if (test >= 42) last_face = *now;
+    else {
+        CHECK(now->year == 2026);
+        CHECK(now->second == rtc_second);
+    }
     if (test == 19) {
         CHECK(!prev);
         tick += 120;
@@ -619,6 +650,103 @@ int main(int argc, char **argv)
             CHECK(displayed_brightness == 55);
         }
         CHECK(nor_programs == 0 && nor_erases == 0);
+        break;
+    }
+    case 42:
+    case 43:
+    case 44:
+    case 45:
+    case 46: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        rtc_read_fail = test == 44;
+        rtc_out_of_range = test == 46;
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        if (test == 44) {
+            CHECK(!strcmp(date_status, "OK: RETRY") && !rtc_writes);
+            rtc_read_fail = false;
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+        } else if (test == 46) {
+            CHECK(!strcmp(date_status, "OK: SET NEW TIME") && !rtc_writes);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(date_focus == 2000 && rtc_out_of_range && !rtc_writes);
+        }
+        if (test != 46) CHECK(date_focus == 2024);
+
+        key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(date_focus == (test == 46 ? 1U : 2U) && !rtc_writes);
+        if (test == 43 || test == 45) {
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            CHECK(date_focus == 3);
+            if (test == 45) {
+                tick += 30100;
+                WatchApp_Step();
+                CHECK(display_off_calls == 1);
+                queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+                queue_key(KEY_ID_OK, BUTTON_EVENT_LONG, 4);
+                queue_key(KEY_ID_OK, BUTTON_EVENT_RELEASE, 0);
+                WatchApp_Wait(10);
+                WatchApp_Step();
+                WatchApp_Wait(10);
+                CHECK(display_on_calls == 1 && date_focus == 3 && !rtc_writes);
+                key(KEY_ID_OK, tap);
+                WatchApp_Step();
+                CHECK(date_focus == 28);
+            }
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(list_selected[1] && !strcmp(list_row[1], "Date & Time"));
+            CHECK(rtc_time.year == 2024 && rtc_time.month == 2 && !rtc_writes);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(date_focus == 2024);
+            break;
+        }
+
+        if (test == 42) {
+            /* Hardware rolls across midnight while the isolated draft is open. */
+            rtc_time = (WatchDateTime){2024, 3, 1, 0, 0, 0};
+            WatchApp_Step();
+            CHECK(date_focus == 2 && !rtc_writes);
+        }
+        for (unsigned i = 0; i < 5; ++i) key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(date_status, "OK: SAVE") && !rtc_writes);
+        if (test == 44) {
+            rtc_write_fail = true;
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(!strcmp(date_status, "WRITE UNVERIFIED") && rtc_writes == 1);
+            WatchApp_Step();
+            CHECK(rtc_writes == 1);
+            rtc_write_fail = false;
+        }
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(list_selected[1] && !strcmp(list_row[1], "Date & Time") && !rtc_out_of_range);
+        CHECK(rtc_writes == (test == 44 ? 2U : 1U));
+        CHECK(rtc_time.year == (test == 46 ? 2001 : 2025));
+        CHECK(rtc_time.day == (test == 46 ? 1 : 28));
+        key(KEY_ID_OK, back);
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(WatchPages_IsHome() && last_face.year == rtc_time.year &&
+              last_face.day == rtc_time.day && full_faces == 2);
+        CHECK(!nor_programs && !nor_erases);
         break;
     }
     case 32: {
