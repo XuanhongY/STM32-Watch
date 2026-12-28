@@ -4,6 +4,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "OLED_Text.h"
+#include "OLED.h"
 #include "WatchFace.h"
 #include "WatchRTC.h"
 #include "WatchPages.h"

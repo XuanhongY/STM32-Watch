@@ -191,3 +191,18 @@
 - Red 首轮空实现失败 21/22，补充 UI-009 释放后重新按下的正向断言后失败 22/22。Green 两套均 147/147。新增 INPUT-026 在旧入口失败于 WatchPages_HasWork()，复用 UIEventGate 后 Debug 148/148。Refactor 提取窗口调整和导航消费逻辑后，MSVC Debug、Release 各 148/148。日志在 build/ui-host-Debug 和 build/ui-host-Release，未纳入版本管理。
 - ARM GCC 14.3.1 同工具链干净构建。Debug Flash 43072 → 43168 B，SRAM 18488 B。Release Flash 36880 → 36956 B，SRAM 18480 B。DebugFull 请求 69280 B，超限 3744 B，见 build/DebugFull/ui-build.log。三套配置检查通过，静态分析各 21/21。当前仅链接事件屏障和已使用的页面管理逻辑。未调用的映射、菜单模型和 ID 查表入口由链接器裁剪。
 - 待实板复查现有文字菜单短按、Gallery 翻页、长按逐级返回、Home 首帧全刷及 RTC 秒位更新。新菜单尚未接入显示。
+
+## UI Phase 2A 像素测试与预览
+
+- RENDER-001～013 覆盖像素四角、裁剪、极值、实心及描边圆角、黑白及双重取反、跨页位图、黑字反色、指示器、列表行、重复渲染、显存哨兵与 Gallery 原生页。OLED-001～002 使用实际 OLED.c 及 WatchFace.c，模拟 I2C 并核对全帧、秒位局刷、图库页数据与超时。
+- Red 空实现获得 13/13 像素断言失败。Green 两套各 161/161。随后新增传输回归，补测由六项缩到三项时最右选中条的残留像素，先复现失败再修正清除范围。最终 Host Debug、Release 各 163/163。证据位于 `build/ui2a-host-Debug` 和 `build/ui2a-host-Release` 的 JUnit 与日志。
+
+在完成宿主 Debug 构建后，从仓库根目录运行以下命令。
+
+```powershell
+python tools/export_oled_preview.py build/ui2a-host-Debug/render_preview.exe build/ui2a-preview
+```
+
+Linux 宿主使用不带 `.exe` 的可执行文件。脚本读取 C 渲染器导出的 1024 B 原始页，输出 128×64 原图、768×384 最近邻放大图和合图。默认路径放在已忽略的 build 下。
+
+视觉验收后选择要固定的场景和状态，评审对应 1024 B 原始帧及其可读 PNG。为批准的帧记录场景、规格版本和校验值，后续 CTest 逐字节比较，失败时导出差异图并报告坐标。编译优化不应改变帧内容。现阶段输出为评审样张，Golden 基线等待人工确认。板级 OLED 视觉、I2C 时序及任务栈水位待测。

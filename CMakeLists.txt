@@ -88,10 +88,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Components/PageManager/PageManager.c
     Components/MenuModel/MenuModel.c
     App/Pages/UIEvent.c
+    App/Pages/UIWidgets.c
     Components/Button/Button.c
     Components/Log/log.c
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
+    BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
     BSP/RTC/WatchRTC.c

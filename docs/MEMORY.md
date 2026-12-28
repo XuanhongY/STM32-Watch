@@ -97,6 +97,24 @@ mem.0 归属 USB_DEVICE/Target/usbd_conf.c。CDC 两个 1024 B 缓冲分别用�
 - P1 建议只读识别阶段新增静态 RAM 不超过 64 B、Debug Flash 目标 2 KiB，实际以引入 HAL 收发后的 MAP 为准。先测堆栈和 CDC 最大报文长度。缩减两个 1024 B 缓冲到 512 B 理论释放 1024 B，但会改变协议容量，须验证分包、断连、重枚举和在途数据。先审计日志格式化调用，再评估精简收益。
 - P2 建议 PageManager 控制状态 128 B，后续设置一个互斥使用的 256 B 工作区，供 32 B 字模、128 B OLED 页或 256 B Flash 页分时使用。小游戏场景可试算 512 B 共用区替代该 256 B 区，退出后归还，禁止 DMA 在途切换。按 64 + 128 + 512 试算 B 还余 1528 B，未含代码引入的新静态对象、对齐和栈峰值。只读表用 const 并核对 .rodata。按需流式绘制到已有 OLED 接口，不复制全屏或整扇区。
 
+## UI Phase 2A · ARM GCC 14.3.1
+
+Phase 1 基线为 `3dd42fa`。下表为同一工具链干净链接的字节数。Flash 和 SRAM 总量以链接器为准，含相应的向量、对齐和预留。
+
+| 构建 | .text | .rodata | .data | .bss | Flash | SRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| Phase 1 Debug | 41036 | 1368 | 484 | 16464 | 43168 | 18488 |
+| Phase 2A Debug | 41040 | 1368 | 484 | 16464 | 43172 | 18488 |
+| Phase 1 Release | 34876 | 1308 | 484 | 16456 | 36956 | 18480 |
+| Phase 2A Release | 34876 | 1308 | 484 | 16456 | 36956 | 18480 |
+| Phase 2A Release，保留图形入口 | 35452 | 1308 | 484 | 16456 | 37532 | 18480 |
+
+默认 Debug 余 22364 B Flash、1992 B SRAM，Release 余 28580 B Flash、2000 B SRAM。可选诊断目录 `build/ui2a-linked` 通过链接器 `-u` 保留 UI_DrawListItem、UI_DrawPageIndicator、OLED_DrawBitmap、OLED_GetPixel、OLED_InvertArea，用于测量尚未接入页面的代码。该 Release 增量为 576 B Flash、0 B SRAM，余 28004 B Flash、2000 B SRAM。实际接入页面后仍需统计图标、菜单表及应用代码。
+
+唯一 1024 B OLED 显存移动到 OLED_Pixels.c，最终 ELF 中符号为 `oled_pixel_store`。新增绘制路径无静态缓冲或局部数组。已有路径的显式局部数组包括 Gallery 的 128 B 页缓冲、ImageStore 的 128 B 擦除检查缓冲及 OLED_DrawUInt 的 11 B 数字缓冲。上述大小不代表调用栈峰值。任务栈运行时水位为 PENDING。
+
+Phase 1 和 Phase 2A DebugFull 均请求 69280 B Flash，超限 3744 B，RAM 请求 18488 B。失败诊断位于 `build/DebugFull/phase2a-build.log`。
+
 ## 复核
 
 对 Debug、DebugFull、Release 依次执行以下命令，替换对应目录名。结合 build/Debug/Watch.map 的 Memory Configuration 和输出段复核。

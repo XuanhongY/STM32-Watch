@@ -34,7 +34,21 @@ add_executable(test_ui test_ui.c ../../App/Pages/UIEvent.c "${menu_dir}/MenuMode
                "${page_dir}/PageManager.c" "${button_dir}/Button.c")
 target_include_directories(test_ui PRIVATE ../../App ../../App/Pages ../../BSP/Key
                            "${menu_dir}" "${page_dir}" "${button_dir}")
-foreach(target IN ITEMS test_button test_layout test_bsp_key test_input test_flash test_image test_page test_ui)
+set(oled_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../BSP/OLED")
+set(render_sources "${oled_dir}/OLED_Pixels.c" "${oled_dir}/OLED_GFX.c"
+                   "${oled_dir}/OLED_Text.c" ../../App/Pages/UIWidgets.c)
+add_executable(test_render test_render.c ${render_sources})
+add_executable(render_preview render_preview.c ${render_sources})
+add_executable(test_oled_transport test_oled_transport.c "${oled_dir}/OLED.c"
+               ../../Components/WatchFace/WatchFace.c ${render_sources})
+target_include_directories(test_oled_transport PRIVATE mock ../../Core/Inc "${oled_dir}"
+                           ../../BSP/RTC ../../Components/WatchFace "${menu_dir}" ../../App/Pages)
+target_include_directories(test_render PRIVATE "${oled_dir}" "${menu_dir}" ../../App/Pages)
+target_compile_definitions(test_render PRIVATE WATCH_RENDER_TEST=1)
+target_include_directories(render_preview PRIVATE "${oled_dir}" "${menu_dir}" ../../App/Pages)
+target_compile_definitions(render_preview PRIVATE _CRT_SECURE_NO_WARNINGS)
+foreach(target IN ITEMS test_button test_layout test_bsp_key test_input test_flash test_image test_page
+                        test_ui test_render render_preview test_oled_transport)
     set_target_properties(${target} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
@@ -60,4 +74,6 @@ register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
 register_cases(PAGE test_page 4)
 register_cases(UI test_ui 22)
+register_cases(RENDER test_render 13)
+register_cases(OLED test_oled_transport 2)
 set_tests_properties(INPUT-012 PROPERTIES TIMEOUT 5)

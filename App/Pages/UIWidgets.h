@@ -1,0 +1,26 @@
+#ifndef WATCH_UI_WIDGETS_H
+#define WATCH_UI_WIDGETS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum {
+    UI_PAGE_MARGIN = 2,
+    UI_MAIN_ICON = 24,
+    UI_SIDE_ICON = 16,
+    UI_CARD_SIZE = 36,
+    UI_CARD_RADIUS = 7,
+    UI_ROW_HEIGHT = 16,
+    UI_ROW_RADIUS = 4,
+    UI_DECORATION_ICON = 8,
+    UI_DOT_WIDTH = 3,
+    UI_SELECTED_DOT_WIDTH = 9,
+    UI_DOT_PITCH = 12
+};
+
+/* 居中，count 为 1..6，selected 从 0 开始。 */
+void UI_DrawPageIndicator(int16_t y, uint8_t count, uint8_t selected);
+/* 固定高 16 px。重绘整行，过长的标签裁至完整字符。 */
+void UI_DrawListItem(int16_t y, const char *label, bool selected);
+
+#endif

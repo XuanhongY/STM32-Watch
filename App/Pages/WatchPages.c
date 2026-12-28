@@ -5,6 +5,7 @@
 #include "W25QXX.h"
 #include "OLED_Text.h"
 #include "BSP_Key.h"
+#include "main.h"
 
 static PageManager pages;
 static void home_event(const void *event);

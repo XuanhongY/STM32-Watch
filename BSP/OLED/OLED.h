@@ -2,12 +2,9 @@
 #define OLED_H
 
 #include "main.h"
-#include <stdbool.h>
+#include "OLED_Pixels.h"
 
 #define OLED_ADDR           (0x3CU << 1)
-#define OLED_WIDTH          128U
-#define OLED_HEIGHT         64U
-#define OLED_PAGE_NUM       (OLED_HEIGHT / 8U)
 #define OLED_COLUMN_OFFSET  2U
 #define OLED_CMD            0x00U
 #define OLED_DATA           0x40U
@@ -24,12 +21,5 @@ HAL_StatusTypeDef OLED_DisplayOn(void);
 HAL_StatusTypeDef OLED_DisplayOff(void);
 HAL_StatusTypeDef OLED_SetContrast(uint8_t contrast); /* 0..255，初始值 128 */
 HAL_StatusTypeDef OLED_SetInvert(uint8_t enable);     /* 0 正常，非零全屏反色 */
-
-/* 以下操作只改变软件显存，调用 OLED_Update() 后显示。 */
-void OLED_Clear(void);
-void OLED_Fill(void);
-void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color);
-/* Exactly OLED_WIDTH bytes in native SH1106 page order. */
-bool OLED_SetPage(uint8_t page, const uint8_t data[OLED_WIDTH]);
 
 #endif

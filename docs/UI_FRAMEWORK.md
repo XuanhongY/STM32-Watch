@@ -74,6 +74,8 @@ flowchart TD
 
 ### Phase 2 渲染接口建议
 
+Phase 2A 共享的图形路径为 `UIWidgets → OLED_GFX / OLED_Text → OLED_Pixels`。OLED_Pixels 持有一份 1024 B 显存。OLED.c 单独管理 SH1106 页游标及 I2C，WatchApp 负责何时同步到屏幕。宿主测试调用同一绘制路径，另用 I2C 模拟器验证表盘全刷、秒位局刷和 Gallery 原生页写出。[PixelSoft 规范](UI_DESIGN.md)
+
 IconMenu_Draw 和 ListMenu_Draw 只读 MenuDef 与 MenuCursor，由 App 传入上次成功展示的游标及是否强制刷新标记。输出变化区域，交由 WatchApp 统一写屏。首次显示或快照失效重绘整页，焦点变化只更新受影响的区域，窗口滚动重画列表区。空表显示 Empty 并允许返回。后续再补 Editor_Adjust 和 Animation_Step。
 
 ### 生命周期与输入顺序
@@ -96,10 +98,10 @@ v0.4.0 链接结果，单位 B。容量为 Flash 65536、SRAM 20480。数值含�
 | main CI Debug | 44720 | 18488 | 20816 / 1992 |
 | main CI Release | 38704 | 18480 | 26832 / 2000 |
 
-本地 DebugFull 需求 69060 B，超限 3524 B，未生成可用固件。首轮 UI 目标新增 Flash ≤ 6 KiB，含代码、图标、字符串和表。新增静态 SRAM 预算为游标及目录历史 32 B、输入与刷新状态 32 B、编辑与提示 64 B、动效 16 B、前台共用工作区最多 128 B，合计 272 B。按 Debug 试算余 1720 B，未计新增对齐。已有 Gallery 索引保留。工作区按需引入，互斥前台应用用 union，异步读写未结束不得复用。菜单表放只读段，核对 MAP 和 sizeof。禁用新增动态分配、页面任务及第二份显存。
+v0.4.0 本地 DebugFull 请求 69060 B，超限 3524 B。Phase 2 总目标为新增 Release Flash ≤ 6 KiB、静态 SRAM ≤ 256 B。旧草案估算的 272 B 含后续编辑及动画状态，按阶段引入，并在实现前重新核预算。现有 Gallery 索引保留。菜单表放只读段，核对 MAP 和 sizeof。阶段实测见[资源基线](MEMORY.md)。
 
 堆配置 5120 B，defaultTask 栈请求 2048 B，KeyScanTask 静态栈 768 B。运行时余量及刷屏时间未测。真机分别在导航连发、读图、计时和 OLED 故障恢复时读取 key_diag 的 heap_free_bytes、heap_min_bytes、app_stack_min_words 和 key_stack_min_words，栈水位乘 sizeof(StackType_t) 才是字节。记录 queue_high_watermark、critical_dropped、max_event_latency_ms、max_device_step_ms。用逻辑分析仪单独计量 I2C 首次 START 到最后 STOP，区分全刷和局刷。关键丢弃应为零。
 
-- Host Debug/Release 已有 148 项。后续增加连发合并、弹窗和唤醒隔离测试。
+- Host Debug/Release 已有 163 项。后续增加连发合并、弹窗和唤醒隔离测试。
 - 用假时钟验证 tick 回绕、跳帧、取消、日期边界与计时离页。用模拟 OLED 比较像素边界、区域和失败后全刷，验证坏图无中间帧。先失败再实现。
 - 固件两套默认构建复查静态分析和 CubeMX 配置。实板检查返回 Home 首帧、秒局刷、长按取消、亮度恢复、RTC 连续性与故障提示。新设计尚无实测结论。

@@ -1,0 +1,39 @@
+#include "UIWidgets.h"
+#include "OLED_Text.h"
+#include "MenuModel.h"
+
+void UI_DrawPageIndicator(int16_t y, uint8_t count, uint8_t selected)
+{
+    if (count == 0 || count > MENU_ICON_LIMIT || selected >= count ||
+        y <= -UI_DOT_WIDTH || y >= (int)OLED_HEIGHT) return;
+
+    const int16_t strip_width = (MENU_ICON_LIMIT - 1) * UI_DOT_PITCH + UI_SELECTED_DOT_WIDTH;
+    OLED_FillRectangle((int16_t)(((int)OLED_WIDTH - (strip_width - 1)) / 2), y,
+                       strip_width, UI_DOT_WIDTH, OLED_BLACK);
+
+    int center = ((int)OLED_WIDTH - (count - 1) * UI_DOT_PITCH) / 2;
+    for (unsigned i = 0; i < count; ++i) {
+        int16_t width = i == selected ? UI_SELECTED_DOT_WIDTH : UI_DOT_WIDTH;
+        OLED_FillRoundRect((int16_t)(center - width / 2), y, width, UI_DOT_WIDTH, 1, OLED_WHITE);
+        center += UI_DOT_PITCH;
+    }
+}
+
+void UI_DrawListItem(int16_t y, const char *label, bool selected)
+{
+    if (y <= -UI_ROW_HEIGHT || y >= (int)OLED_HEIGHT) return;
+    enum {
+        LABEL_X = 8,
+        LABEL_Y = (UI_ROW_HEIGHT - OLED_CHAR_HEIGHT) / 2,
+        LABEL_CELLS = (OLED_WIDTH - 2 * LABEL_X) / OLED_CHAR_WIDTH
+    };
+    const int16_t row_width = OLED_WIDTH - 2 * UI_PAGE_MARGIN;
+    OLED_FillRectangle(UI_PAGE_MARGIN, y, row_width, UI_ROW_HEIGHT, OLED_BLACK);
+    if (selected)
+        OLED_FillRoundRect(UI_PAGE_MARGIN, y, row_width, UI_ROW_HEIGHT, UI_ROW_RADIUS, OLED_WHITE);
+    if (!label) return;
+
+    for (int i = 0; i < LABEL_CELLS && label[i]; ++i)
+        OLED_DrawChar((int16_t)(LABEL_X + i * OLED_CHAR_WIDTH), (int16_t)(y + LABEL_Y),
+                      label[i], selected ? OLED_BLACK : OLED_WHITE);
+}

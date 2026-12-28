@@ -1,4 +1,5 @@
 #include "WatchFace.h"
+#include "OLED.h"
 #include "OLED_Text.h"
 
 #define SECOND_X 108
@@ -18,8 +19,8 @@ static int offset(unsigned tick, int radius)
 
 static void hand(unsigned tick, int radius)
 {
-    OLED_DrawLine(32, 32, 32 + offset(tick, radius),
-                  32 - offset(tick + 15, radius), OLED_WHITE);
+    OLED_DrawLine(32, 32, (int16_t)(32 + offset(tick, radius)),
+                  (int16_t)(32 - offset(tick + 15, radius)), OLED_WHITE);
 }
 
 void WatchFace_Draw(const WatchDateTime *t)
@@ -29,7 +30,8 @@ void WatchFace_Draw(const WatchDateTime *t)
     OLED_DrawRoundRect(0, 0, 128, 64, 6, OLED_WHITE);
     OLED_DrawCircle(32, 32, 24, OLED_WHITE);
     for (unsigned i = 0; i < 60; i += 5)
-        OLED_DrawPixel(32 + offset(i, 21), 32 - offset(i + 15, 21), OLED_WHITE);
+        OLED_DrawPixel((uint8_t)(32 + offset(i, 21)),
+                       (uint8_t)(32 - offset(i + 15, 21)), OLED_WHITE);
     hand((t->hour % 12) * 5 + t->minute / 12, 13);
     hand(t->minute, 19);
     OLED_FillCircle(32, 32, 2, OLED_WHITE);

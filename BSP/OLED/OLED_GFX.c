@@ -159,3 +159,25 @@ void OLED_FillRoundRect(int16_t x, int16_t y, int16_t w, int16_t h,
 {
     rounded(x, y, w, h, radius, c, 1);
 }
+
+bool OLED_DrawBitmap(int16_t x, int16_t y, int16_t w, int16_t h,
+                     const uint8_t *data, size_t length, uint8_t color)
+{
+    if (!data || w <= 0 || h <= 0) return false;
+    if (length < (size_t)w * (size_t)((h + 7) / 8)) return false;
+
+    int32_t right = (int32_t)x + w;
+    int32_t bottom = (int32_t)y + h;
+    if (right > WIDTH) right = WIDTH;
+    if (bottom > HEIGHT) bottom = HEIGHT;
+    int32_t left = x < 0 ? 0 : x;
+    for (int32_t row = y < 0 ? 0 : y; row < bottom; ++row) {
+        int32_t src_y = row - y;
+        uint8_t mask = (uint8_t)(1U << (src_y % 8));
+        size_t offset = (size_t)(src_y / 8) * (size_t)w;
+        for (int32_t col = left; col < right; ++col)
+            if (data[offset + (size_t)(col - x)] & mask)
+                OLED_DrawPixel((uint8_t)col, (uint8_t)row, color);
+    }
+    return true;
+}
