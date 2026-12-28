@@ -12,9 +12,11 @@
 |---|---|---|
 |RTC 表盘、Gallery、PixelSoft 一级及 Settings 导航|既有功能验收记录，含 Gallery 断电重启和返回记忆|完整候选固件复测、总线与按键延迟|
 |Brightness、Screen Off、Date & Time|用户确认功能通过|定量测量及未单独确认的异常路径|
-|Settings 持久化、System Info|用户确认功能通过|分阶段断电、保存时序、逐项诊断值核对|
-|Reset Settings|PENDING|按本文末尾 Phase 3E-2 步骤验证取消、唤醒、重启、失败与重试|
-|USB 与 SRAM 优化|只有优化前只读水位样本|按 [MEMORY.md](MEMORY.md) 复验枚举、断连重连、双向压力、队列和栈堆水位|
+|Settings 持久化、System Info|用户确认功能通过，设置保存期间断电后可恢复|保存耗时、断电发生的精确阶段与时序、逐项诊断值|
+|Reset Settings|用户确认恢复默认配置通过|取消、唤醒、重启及失败重试的逐项结果未单独提供|
+|USB 与 SRAM 优化|用户确认枚举、重连、业务压力运行及堆栈检查通过|测试持续时间、负载、具体堆栈水位与队列测量值未提供|
+
+CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 OK。加载时日志报告 RCC 的 FamilyName 和 MCOFreq_Value 参数提示。再生成后保留 USB 缓冲容量定义，源码及两份编译数据库通过配置检查，两套固件均能链接，Host Debug / Release 各 231/231（各含六张 Golden）。正式工作区未被覆盖。
 
 下文按开发阶段保留历史数据。阶段性功能确认不替代单项故障注入和新版固件实测。
 
@@ -377,6 +379,8 @@ Version 的版本号取最近可达的正式 tag，Git 不可用时回退到 v0.
 
 基线 `a6e753f`。Host Debug 231/231，INPUT-051～056 覆盖两种取消、熄屏唤醒、保存互斥、失败重试、提交标记中断、重读默认记录、重复恢复去重和图片分区边界及 RTC 写入保护。Debug Flash 56844 B、SRAM 18632 B。预览命令为 `python tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3e2-preview --reset`。
 
-实板待验收。先保存 65% 和 5 秒，打开 Settings 末项确认默认 Cancel，选中 Reset 后等待熄屏，用 OK 唤醒应保留原选择。长按取消，检查两个设置仍有效。再次进入并确认 Reset，观察 Resetting、Reset Done 和自动返回。复位检查 50% 和 30 秒，核对图片及 RTC。重复恢复时已提交的默认记录应复用。断电移除 Flash 后启动，恢复应提示 Reset Failed，短按重试或长按返回。
+实板复测步骤。先保存 65% 和 5 秒，打开 Settings 末项确认默认 Cancel，选中 Reset 后等待熄屏，用 OK 唤醒应保留原选择。长按取消，检查两个设置仍有效。再次进入并确认 Reset，观察 Resetting、Reset Done 和自动返回。复位检查 50% 和 30 秒，核对图片及 RTC。重复恢复时已提交的默认记录应复用。断电移除 Flash 后启动，恢复应提示 Reset Failed，短按重试或长按返回。
+
+用户在 v0.5.0 发布前确认实板恢复默认配置通过。上文保留复测步骤，未单独报告的逐项结果仍待记录。
 
 恢复只提交设置快照。首次没有有效记录时显式恢复会创建默认记录。若标记完整但最终读回通信失败，本次保留运行配置并提示失败，重试或重启时以重新校验后的最新记录为准。
