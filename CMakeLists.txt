@@ -86,6 +86,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages/GalleryDemo.c
     BSP/W25QXX/W25QXX.c
     Components/Resource/ImageStore.c
+    Components/Resource/CRC32.c
+    Components/Resource/SettingsStore.c
     Components/PageManager/PageManager.c
     Components/MenuModel/MenuModel.c
     Components/ValueEditor/ValueEditor.c

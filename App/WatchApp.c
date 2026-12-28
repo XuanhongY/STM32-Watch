@@ -32,6 +32,7 @@ static bool contrast_known;
 static ScreenIdle screen_idle;
 static bool oled_dark;
 static bool oled_off_pending;
+static bool settings_requested, settings_writing;
 #ifdef WATCH_UI_TIMING
 volatile WatchUiTiming watch_ui_timing;
 #endif
@@ -80,6 +81,7 @@ void WatchApp_Init(void)
     screen_idle = (ScreenIdle){0};
     oled_dark = false;
     oled_off_pending = false;
+    settings_requested = settings_writing = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
@@ -234,6 +236,29 @@ static void update_screen(const WatchDateTime *now)
     }
 }
 
+void WatchApp_SettingsChanged(void)
+{
+    settings_requested = true;
+    WatchPages_SettingsStatus(SETTINGS_SAVING);
+}
+
+static void service_settings(void)
+{
+    W25QXX_Result result;
+    if (settings_writing) {
+        result = SettingsStore_Poll();
+    } else if (settings_requested) {
+        settings_requested = false;
+        result = SettingsStore_Save(WatchPages_ConfirmedSettings());
+    } else {
+        return;
+    }
+    settings_writing = result == W25QXX_PENDING;
+    if (!settings_writing && result != W25QXX_OK) LOG("SET", "Save failed %d", (int)result);
+    if (!settings_writing && !settings_requested)
+        WatchPages_SettingsStatus(result == W25QXX_OK ? SETTINGS_STORED : SETTINGS_RAM_ONLY);
+}
+
 uint32_t WatchApp_Step(void)
 {
     if (app.startup == 1) {
@@ -241,8 +266,18 @@ uint32_t WatchApp_Step(void)
         return 2000U;
     }
     if (app.startup == 2) {
-        app.startup = 0;
+        app.startup = 3;
         FlashProbe_Run();
+        screen_idle.last_activity_ms = HAL_GetTick();
+    }
+    if (app.startup == 3) {
+        WatchSettings saved;
+        W25QXX_Result result = SettingsStore_Load(&saved);
+        if (result == W25QXX_ERROR_BUSY && HAL_GetTick() - screen_idle.last_activity_ms < 500U)
+            return 10U;
+        if (result == W25QXX_OK) WatchPages_RestoreSettings(saved);
+        else WatchPages_SettingsStatus(SETTINGS_RAM_ONLY);
+        app.startup = 0;
         screen_idle.last_activity_ms = HAL_GetTick();
     }
     static uint32_t last_monitor;
@@ -275,9 +310,10 @@ uint32_t WatchApp_Step(void)
     read_clock(&now);
     bool demo_active = false;
 #ifdef WATCH_GALLERY_DEMO
-    demo_active = GalleryDemo_Step(WatchPages_IsHome());
+    if (!settings_writing) demo_active = GalleryDemo_Step(WatchPages_IsHome() && !settings_requested);
 #endif
-    if (!screen_idle.sleeping && !demo_active) WatchPages_Update();
+    if (!demo_active) service_settings();
+    if (!screen_idle.sleeping && !demo_active && !settings_writing) WatchPages_Update();
     if (!screen_idle.sleeping && app.oled_ready) {
         if (WatchPages_IsHome()) {
             if (app.clock != STARTING) update_screen(&now);
@@ -288,5 +324,6 @@ uint32_t WatchApp_Step(void)
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
     return osKernelGetTickFreq() /
-        (demo_active || (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
+        (demo_active || settings_writing || settings_requested ||
+         (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
 }

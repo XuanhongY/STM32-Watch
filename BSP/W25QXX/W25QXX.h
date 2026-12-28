@@ -10,6 +10,8 @@
 #define W25QXX_WRITE_BASE 0x100000UL
 #define W25QXX_WRITE_LIMIT 0x500000UL /* exclusive */
 #define W25QXX_SECTOR_SIZE 4096U
+#define W25QXX_SETTINGS_BASE 0x500000UL
+#define W25QXX_SETTINGS_SLOTS 2U
 
 typedef enum {
     W25QXX_OK, W25QXX_ERROR_PARAM, W25QXX_ERROR_TIMEOUT, W25QXX_ERROR_SPI,
@@ -33,8 +35,11 @@ const W25QXX_Info *W25QXX_GetInfo(void);
 
 /* One write job. Source stays valid until PollWrite stops returning PENDING.
  * Program verifies the exact bytes and never erases. Erase needs an aligned address.
- * Keep polling in task context. Only the designated image partition is writable. */
+ * Keep polling in task context. These two address-based APIs only write images. */
 W25QXX_Result W25QXX_StartProgram(uint32_t address, const uint8_t *src, size_t length);
 W25QXX_Result W25QXX_StartErase(uint32_t address);
+W25QXX_Result W25QXX_StartSettingsProgram(unsigned slot, unsigned offset,
+                                          const uint8_t *src, size_t length);
+W25QXX_Result W25QXX_StartSettingsErase(unsigned slot);
 W25QXX_Result W25QXX_PollWrite(void);
 #endif

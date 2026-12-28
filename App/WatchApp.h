@@ -17,6 +17,7 @@ typedef enum { WATCH_TIME_VALID, WATCH_TIME_OUT_OF_RANGE, WATCH_TIME_UNAVAILABLE
 /* 仅供应用任务中的页面编辑事务调用。 */
 WatchTimeResult WatchApp_ReadTime(WatchDateTime *time);
 bool WatchApp_CommitTime(const WatchDateTime *time);
+void WatchApp_SettingsChanged(void);
 
 #ifdef WATCH_UI_TIMING
 typedef struct {

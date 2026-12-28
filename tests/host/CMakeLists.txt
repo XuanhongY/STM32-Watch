@@ -25,6 +25,7 @@ add_executable(test_input test_input.c ../../App/KeyInput.c ../../App/WatchApp.c
                ../../App/Pages/UIEvent.c
                ../../BSP/Key/BSP_Key.c "${button_dir}/Button.c" ../../App/Pages/WatchPages.c
                "${page_dir}/PageManager.c" "${resource_dir}/ImageStore.c"
+               "${resource_dir}/CRC32.c" "${resource_dir}/SettingsStore.c"
                "${flash_dir}/W25QXX.c" mock/nor.c)
 target_include_directories(test_input PRIVATE mock ../../App ../../Core/Inc ../../BSP/Key
                            ../../BSP/RTC ../../BSP/OLED ../../Components/WatchFace "${button_dir}"
@@ -32,8 +33,11 @@ target_include_directories(test_input PRIVATE mock ../../App ../../Core/Inc ../.
 add_executable(test_flash test_w25qxx.c "${flash_dir}/W25QXX.c")
 target_include_directories(test_flash PRIVATE mock ../../Core/Inc "${flash_dir}")
 add_executable(test_image test_image_store.c mock/nor.c "${flash_dir}/W25QXX.c"
-               "${resource_dir}/ImageStore.c")
+               "${resource_dir}/ImageStore.c" "${resource_dir}/CRC32.c")
 target_include_directories(test_image PRIVATE mock ../../Core/Inc "${flash_dir}" "${resource_dir}")
+add_executable(test_settings test_settings_store.c mock/nor.c "${flash_dir}/W25QXX.c"
+               "${resource_dir}/ImageStore.c" "${resource_dir}/CRC32.c" "${resource_dir}/SettingsStore.c")
+target_include_directories(test_settings PRIVATE mock ../../Core/Inc "${flash_dir}" "${resource_dir}")
 add_executable(test_page test_page_manager.c "${page_dir}/PageManager.c")
 target_include_directories(test_page PRIVATE "${page_dir}")
 set(menu_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../Components/MenuModel")
@@ -79,7 +83,7 @@ target_compile_definitions(render_preview PRIVATE _CRT_SECURE_NO_WARNINGS)
 foreach(target IN ITEMS test_input test_oled_transport render_preview)
     target_include_directories(${target} PRIVATE "${calendar_dir}")
 endforeach()
-foreach(target IN ITEMS test_watch_rtc test_calendar test_screen_idle test_button test_layout test_bsp_key test_input test_flash test_image test_page
+foreach(target IN ITEMS test_watch_rtc test_calendar test_screen_idle test_button test_layout test_bsp_key test_input test_flash test_image test_settings test_page
                         test_ui test_render render_preview test_oled_transport test_ui_gallery)
     set_target_properties(${target} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if(MSVC)
@@ -101,9 +105,10 @@ endfunction()
 register_cases(BTN test_button 34)
 add_test(NAME ButtonLayout COMMAND test_layout)
 register_cases(BSP test_bsp_key 11)
-register_cases(INPUT test_input 46)
+register_cases(INPUT test_input 49)
 register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
+register_cases(SETTINGS test_settings 18)
 register_cases(PAGE test_page 4)
 register_cases(UI test_ui 22)
 register_cases(RENDER test_render 16)

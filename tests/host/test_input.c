@@ -43,6 +43,7 @@ static unsigned rtc_writes;
 static bool rtc_read_fail, rtc_out_of_range, rtc_write_fail;
 static uint32_t date_focus;
 static char date_status[24];
+static char settings_badge[12];
 static uint8_t contrast_value = 128;
 static uint32_t displayed_brightness;
 static uint32_t drawn_number;
@@ -196,6 +197,7 @@ void OLED_Clear(void)
     menu_label[0] = '\0';
     detail_label[0] = '\0';
     date_status[0] = '\0';
+    settings_badge[0] = '\0';
     date_focus = 0;
     placeholder = false;
     memset(list_row, 0, sizeof list_row);
@@ -227,8 +229,9 @@ void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uin
 }
 void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
 {
-    (void)x;
     (void)c;
+    if (x == 74 && y == 4 && strlen(s) < sizeof settings_badge)
+        memcpy(settings_badge, s, strlen(s) + 1U);
     if (y == 27 && strlen(s) < sizeof message) memcpy(message, s, strlen(s) + 1U);
     if (y == 43 && strlen(s) < sizeof menu_label) memcpy(menu_label, s, strlen(s) + 1U);
     if (y == 28 && strlen(s) < sizeof detail_label) memcpy(detail_label, s, strlen(s) + 1U);
@@ -650,6 +653,69 @@ int main(int argc, char **argv)
             CHECK(displayed_brightness == 55);
         }
         CHECK(nor_programs == 0 && nor_erases == 0);
+        break;
+    }
+    case 47:
+    case 48:
+    case 49: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        if (test == 48) nor_present = false;
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        CHECK(!nor_erases && !nor_programs && contrast_value == 128);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        WatchApp_Step();
+        CHECK(contrast_value == 140 && !nor_erases && !nor_programs);
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(contrast_value == 128 && !nor_erases && !nor_programs);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!nor_erases && !nor_programs);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        if (test == 48) {
+            CHECK(!strcmp(settings_badge, "RAM ONLY") && !nor_erases && !nor_programs);
+            CHECK(WatchPages_ConfirmedSettings().brightness == 55 && contrast_value == 140);
+            break;
+        }
+        CHECK(!strcmp(settings_badge, "SAVING") && !nor_erases);
+        if (test == 49) nor_verify_mismatch = 1;
+        /* Another confirm stays responsive while the first transaction is pending. */
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        for (unsigned i = 0; i < 110; ++i) {
+            tick += 10;
+            WatchApp_Step();
+        }
+        CHECK(WatchPages_ScreenOffSeconds() == 15 && !settings_badge[0]);
+        CHECK(nor_erases == 2 && nor_programs == (test == 49 ? 3U : 4U));
+        const unsigned writes = nor_programs;
+        Nor_PowerCycle();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        CHECK(WatchPages_ScreenOffSeconds() == 15 && contrast_value == 140);
+        CHECK(nor_programs == writes && nor_erases == 2);
+        tick += 15100;
+        WatchApp_Step();
+        CHECK(display_off_calls == 1);
         break;
     }
     case 42:

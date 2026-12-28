@@ -94,3 +94,5 @@ Date & Time 编辑页由应用任务调度，经 WatchApp 读取一致快照并�
 WatchApp 独占页面栈、Flash 和 OLED。按键 FIFO → WatchPages → PageManager 将单条消息分派给顶层。Home 保留 RTC 快照和原局刷路径。Menu 和 Gallery 按需准备帧，WatchApp 按原有失败恢复策略写屏。退出 Gallery 回 Home 时重新全刷。详情见 [页面框架](UI_FRAMEWORK.md)。
 
 Gallery 通过 ImageStore 扫描头、导航候选位图和分步校验图片。页数据经 OLED_SetPage 写入私有显存，整张 CRC 正确后才刷新。图片保存采用独占的 4 KiB 槽及最后提交标记。写作业以 WatchApp 所有者调用为前提，演示固件仅接受调试器显式请求，编程和擦除轮询期间继续调度。存储契约见 [资源格式](RESOURCE_FORMAT.md)。
+
+WatchApp 启动时从 SettingsStore 恢复亮度与熄屏时间，再应用到页面和 OLED。只有确认导致运行时配置实际变化时才安排持久化。写入时保留已提交扇区，并在现有任务中分轮推进 Flash 作业。在途作业保有独立记录，新的确认合并为后续一次最新快照。Settings 的 `SAVING` 表示正在保存，`RAM ONLY` 表示离线、读取或保存失败，用户选择仍当即用于本次运行。下一次实际变化可重新尝试保存。

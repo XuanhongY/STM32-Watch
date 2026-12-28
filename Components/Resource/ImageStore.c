@@ -1,5 +1,6 @@
 #include "ImageStore.h"
 #include "W25QXX.h"
+#include "CRC32.h"
 
 enum { VERSION = 1, META_SIZE = 20, COMMIT_OFFSET = 20, HEADER_SIZE = 24, DATA_OFFSET = 256 };
 static const uint8_t magic[] = {'I', 'M', 'G', '1'};
@@ -29,16 +30,6 @@ static uint16_t le16(const uint8_t *p)
 static uint32_t le32(const uint8_t *p)
 {
     return le16(p) | ((uint32_t)le16(p + 2) << 16);
-}
-
-static uint32_t crc_update(uint32_t crc, const uint8_t *p, unsigned count)
-{
-    while (count--) {
-        crc ^= *p++;
-        for (unsigned bit = 0; bit < 8; ++bit)
-            crc = (crc >> 1) ^ ((crc & 1U) ? 0xEDB88320UL : 0U);
-    }
-    return crc;
 }
 
 static bool erased(const uint8_t *p, unsigned count)
@@ -86,7 +77,7 @@ ImageResult ImageStore_LoadPage(ImageReader *reader, uint8_t data[IMAGE_WIDTH])
     W25QXX_Result result = W25QXX_Read(reader->address + (uint32_t)reader->page * IMAGE_WIDTH,
                                       data, IMAGE_WIDTH);
     if (result != W25QXX_OK) return map_result(result);
-    reader->crc = crc_update(reader->crc, data, IMAGE_WIDTH);
+    reader->crc = CRC32_Update(reader->crc, data, IMAGE_WIDTH);
     if (++reader->page < IMAGE_PAGES) return IMAGE_PENDING;
     return (reader->crc ^ UINT32_MAX) == reader->expected_crc ? IMAGE_OK : IMAGE_BAD_CRC;
 }
@@ -140,7 +131,7 @@ ImageResult ImageStore_Save(uint16_t id, const uint8_t data[IMAGE_BYTES])
     m[8] = IMAGE_WIDTH; m[9] = 0;
     m[10] = IMAGE_HEIGHT; m[11] = 0;
     m[12] = IMAGE_BYTES & 255U; m[13] = IMAGE_BYTES >> 8; m[14] = 0; m[15] = 0;
-    uint32_t crc = crc_update(UINT32_MAX, data, IMAGE_BYTES) ^ UINT32_MAX;
+    uint32_t crc = CRC32_Update(UINT32_MAX, data, IMAGE_BYTES) ^ UINT32_MAX;
     for (unsigned i = 0; i < 4; ++i) m[16 + i] = (uint8_t)(crc >> (8U * i));
     save.phase = CHECK_BLANK;
     return IMAGE_PENDING;

@@ -55,9 +55,7 @@ static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_e
                                  .render = screen_off_render};
 static const Page date_time = {.enter = date_time_enter, .event = date_time_event,
                                 .render = date_time_render};
-enum { SETTINGS_DATE_TIME = 1, SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3, BRIGHTNESS_DEFAULT = 50,
-       SCREEN_OFF_DEFAULT_INDEX = 3 };
-static const uint8_t timeout_seconds[] = {5, 10, 15, 30, 60, 120, 0};
+enum { SETTINGS_DATE_TIME = 1, SETTINGS_BRIGHTNESS = 2, SETTINGS_SCREEN_OFF = 3 };
 static const MenuItem settings_items[] = {
     {"Watch Face", 0, false},
     {"Date & Time", SETTINGS_DATE_TIME, false},
@@ -76,8 +74,9 @@ static ValueEditor screen_off_editor;
 static WatchDateTime date_draft;
 static uint8_t date_field;
 static uint8_t date_view;
-static uint8_t screen_off_index = SCREEN_OFF_DEFAULT_INDEX;
-static uint8_t brightness_confirmed = BRIGHTNESS_DEFAULT;
+static uint8_t screen_off_index = SETTINGS_TIMEOUT_DEFAULT_INDEX;
+static uint8_t brightness_confirmed = SETTINGS_BRIGHTNESS_DEFAULT;
+static uint8_t settings_status;
 static bool contrast_applied = true;
 static bool dirty;
 static ImageIndex index;
@@ -224,12 +223,35 @@ static bool date_time_render(void)
 
 uint16_t WatchPages_ScreenOffSeconds(void)
 {
-    return timeout_seconds[screen_off_index];
+    return settings_timeout_options[screen_off_index];
+}
+
+WatchSettings WatchPages_ConfirmedSettings(void)
+{
+    return (WatchSettings){brightness_confirmed, settings_timeout_options[screen_off_index]};
+}
+
+void WatchPages_RestoreSettings(WatchSettings saved)
+{
+    for (unsigned i = 0; i < SETTINGS_TIMEOUT_COUNT; ++i) {
+        if (settings_timeout_options[i] == saved.screen_off_seconds) {
+            screen_off_index = (uint8_t)i;
+            break;
+        }
+    }
+    brightness_confirmed = saved.brightness;
+}
+
+void WatchPages_SettingsStatus(SettingsStatus status)
+{
+    if (settings_status == (uint8_t)status) return;
+    settings_status = (uint8_t)status;
+    if (PageManager_Current(&pages) == &settings) dirty = true;
 }
 
 static void screen_off_enter(void)
 {
-    ValueEditor_Begin(&screen_off_editor, 0, sizeof timeout_seconds - 1U, 1,
+    ValueEditor_Begin(&screen_off_editor, 0, SETTINGS_TIMEOUT_COUNT - 1U, 1,
                       screen_off_index, VALUE_CLAMP);
     dirty = true;
 }
@@ -243,7 +265,10 @@ static void screen_off_event(const void *event)
         if (ValueEditor_Cancel(&screen_off_editor, &value)) PageManager_Pop(&pages);
     } else if (action == UI_EVENT_CONFIRM) {
         if (ValueEditor_Confirm(&screen_off_editor, &value)) {
-            screen_off_index = (uint8_t)value;
+            if (screen_off_index != value) {
+                screen_off_index = (uint8_t)value;
+                WatchApp_SettingsChanged();
+            }
             PageManager_Pop(&pages);
         }
     } else if (short_press(key) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
@@ -256,7 +281,7 @@ static bool screen_off_render(void)
 {
     int32_t value;
     if (!dirty || !ValueEditor_GetValue(&screen_off_editor, &value)) return false;
-    UIScreenOff_Draw(timeout_seconds[value]);
+    UIScreenOff_Draw(settings_timeout_options[value]);
     dirty = false;
     return true;
 }
@@ -276,7 +301,10 @@ static void brightness_event(const void *event)
         if (ValueEditor_Cancel(&brightness_editor, &value)) PageManager_Pop(&pages);
     } else if (action == UI_EVENT_CONFIRM) {
         if (contrast_applied && ValueEditor_Confirm(&brightness_editor, &value)) {
-            brightness_confirmed = (uint8_t)value;
+            if (brightness_confirmed != value) {
+                brightness_confirmed = (uint8_t)value;
+                WatchApp_SettingsChanged();
+            }
             PageManager_Pop(&pages);
         }
     } else if (short_press(key) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
@@ -317,6 +345,10 @@ static bool settings_render(void)
         if (index_in_menu >= settings_menu.count) break;
         UI_DrawListItem((int16_t)(UI_ROW_HEIGHT * row), settings_items[index_in_menu].label,
                         index_in_menu == settings_cursor.selected);
+        if (row == 0 && settings_status != SETTINGS_STORED) {
+            uint8_t ink = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;
+            OLED_DrawString(74, 4, settings_status == SETTINGS_SAVING ? "SAVING" : "RAM ONLY", ink);
+        }
         if (index_in_menu == SETTINGS_BRIGHTNESS) {
             uint8_t color = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;
             int digits = brightness_confirmed >= 100 ? 3 : (brightness_confirmed >= 10 ? 2 : 1);
@@ -446,10 +478,11 @@ void WatchPages_Init(void)
 {
     MenuModel_Init(UIMainMenu_Definition(), &menu_cursor);
     MenuModel_Init(&settings_menu, &settings_cursor);
-    brightness_confirmed = BRIGHTNESS_DEFAULT;
+    brightness_confirmed = SETTINGS_BRIGHTNESS_DEFAULT;
     brightness_editor = (ValueEditor){0};
-    screen_off_index = SCREEN_OFF_DEFAULT_INDEX;
+    screen_off_index = SETTINGS_TIMEOUT_DEFAULT_INDEX;
     screen_off_editor = (ValueEditor){0};
+    settings_status = SETTINGS_STORED;
     contrast_applied = true;
     gate = (UIEventGate){0};
     PageManager_Init(&pages, &home);

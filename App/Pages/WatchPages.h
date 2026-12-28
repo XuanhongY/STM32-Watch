@@ -1,6 +1,9 @@
 #ifndef WATCH_PAGES_H
 #define WATCH_PAGES_H
 #include "KeyInput.h"
+#include "SettingsStore.h"
+
+typedef enum { SETTINGS_STORED, SETTINGS_SAVING, SETTINGS_RAM_ONLY } SettingsStatus;
 
 void WatchPages_Init(void);
 bool WatchPages_IsHome(void);
@@ -13,5 +16,8 @@ bool WatchPages_HasWork(void);
 uint8_t WatchPages_BrightnessTarget(void);
 uint16_t WatchPages_ScreenOffSeconds(void);
 void WatchPages_ContrastResult(bool applied);
+WatchSettings WatchPages_ConfirmedSettings(void);
+void WatchPages_RestoreSettings(WatchSettings settings);
+void WatchPages_SettingsStatus(SettingsStatus status);
 
 #endif
