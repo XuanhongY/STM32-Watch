@@ -87,8 +87,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Components/Resource/ImageStore.c
     Components/PageManager/PageManager.c
     Components/MenuModel/MenuModel.c
+    Components/ValueEditor/ValueEditor.c
     App/Pages/UIEvent.c
     App/Pages/UIWidgets.c
+    App/Pages/UIBrightness.c
     App/Pages/UIIcons.c
     App/Pages/UIMainMenu.c
     Components/Button/Button.c
@@ -110,6 +112,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Components/Resource
     Components/PageManager
     Components/MenuModel
+    Components/ValueEditor
     Components/Button
     Components/Log
     BSP/Key

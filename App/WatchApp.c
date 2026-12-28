@@ -26,6 +26,8 @@ typedef struct {
 } WatchAppState;
 
 static WatchAppState app;
+static uint8_t applied_contrast;
+static bool contrast_known;
 #ifdef WATCH_UI_TIMING
 volatile WatchUiTiming watch_ui_timing;
 #endif
@@ -56,6 +58,7 @@ void WatchApp_Init(void)
     Log_Init();
     app = (WatchAppState){0};
     app.startup = 1;
+    contrast_known = false;
     WatchPages_Init();
     if (!KeyInput_Start()) {
         key_diag.start_failed = 1;
@@ -67,6 +70,8 @@ static void oled_offline(void)
 {
     if (!app.oled_wait) LOG("OLED", "Offline");
     app.oled_ready = 0;
+    contrast_known = false;
+    WatchPages_ContrastResult(false);
     app.oled_wait = 1;
     app.oled_failed_at = HAL_GetTick();
     app.screen = EMPTY;
@@ -81,6 +86,8 @@ static void check_oled(void)
         return;
     }
     app.oled_ready = 1;
+    applied_contrast = 128;
+    contrast_known = true;
     app.oled_wait = 0;
     app.write_failed = 0;
     app.screen = EMPTY;
@@ -186,6 +193,18 @@ uint32_t WatchApp_Step(void)
     }
     WatchDateTime now = {0};
     check_oled();
+    if (app.oled_ready) {
+        uint8_t desired = (uint8_t)(((uint16_t)WatchPages_BrightnessTarget() * 255U + 50U) / 100U);
+        if (!contrast_known || applied_contrast != desired) {
+            if (OLED_SetContrast(desired) == HAL_OK) {
+                applied_contrast = desired;
+                contrast_known = true;
+            } else {
+                oled_offline();
+            }
+        }
+        if (app.oled_ready) WatchPages_ContrastResult(true);
+    }
     read_clock(&now);
     bool demo_active = false;
 #ifdef WATCH_GALLERY_DEMO

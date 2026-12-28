@@ -10,5 +10,7 @@ bool WatchPages_Render(void); /* true if a complete frame is ready to flush */
 void WatchPages_DisplayReset(void); /* OLED_Init cleared RAM and hardware */
 void WatchPages_RetryRender(void);
 bool WatchPages_HasWork(void);
+uint8_t WatchPages_BrightnessTarget(void);
+void WatchPages_ContrastResult(bool applied);
 
 #endif

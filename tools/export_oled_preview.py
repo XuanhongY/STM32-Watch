@@ -61,7 +61,9 @@ def main() -> None:
     parser.add_argument("renderer", type=Path, help="Path to the host render_preview executable")
     parser.add_argument("output", type=Path, help="Output directory for raw frames and PNGs")
     parser.add_argument("--scale", type=int, default=6)
-    parser.add_argument("--ui2b", action="store_true", help="Export the three PixelSoft menu variants")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ui2b", action="store_true", help="Export the three PixelSoft menu variants")
+    mode.add_argument("--brightness", action="store_true", help="Export five PixelSoft brightness frames")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
         parser.error("--scale must be in 2..12")
@@ -70,6 +72,8 @@ def main() -> None:
     command = [str(args.renderer.resolve()), str(args.output.resolve())]
     if args.ui2b:
         command.append("--ui2b")
+    if args.brightness:
+        command.append("--brightness")
     subprocess.run(command, check=True)
 
     def export_frame(name: str) -> list[bytes]:
@@ -77,6 +81,13 @@ def main() -> None:
         write_png(args.output / f"{name}.png", frame)
         write_png(args.output / f"{name}@{args.scale}x.png", scale_rows(frame, args.scale))
         return frame
+
+    if args.brightness:
+        frames = [export_frame(f"brightness-{level:03d}") for level in (5, 25, 50, 75, 100)]
+        write_png(args.output / "brightness-overview.png",
+                  scale_rows(contact_sheet(frames, 2), args.scale))
+        print(args.output.resolve())
+        return
 
     if args.ui2b:
         variants = [sorted(args.output.glob(f"menu-{letter}-*.bin")) for letter in "abc"]

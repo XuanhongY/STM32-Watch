@@ -2,6 +2,7 @@
 #include "OLED_PixelStore.h"
 #include "OLED_Text.h"
 #include "UIWidgets.h"
+#include "UIBrightness.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -181,6 +182,51 @@ int main(int argc, char **argv)
         CHECK(lit() == 3 && P(0, 56) && P(0, 63) && P(127, 59));
         break;
     }
+    case 14:
+        UI_DrawProgressBar(12, 15, 40, 10, INT32_MIN, INT32_MAX, INT32_MIN);
+        CHECK(P(25, 15) && !P(12, 15) && !P(14, 19) && !P(49, 19));
+        memcpy(snapshot, oled_pixel_store.pages, sizeof snapshot);
+        UI_DrawProgressBar(12, 15, 40, 10, INT32_MIN, INT32_MAX, INT32_MAX);
+        CHECK(P(14, 19) && P(49, 19) && !P(50, 19) && !P(52, 19));
+        UI_DrawProgressBar(12, 15, 40, 10, INT32_MIN, INT32_MAX, INT32_MIN + 1);
+        CHECK(P(14, 19) && !P(15, 19) && !P(49, 19));
+        UI_DrawProgressBar(12, 15, 40, 10, INT32_MIN, INT32_MAX, INT32_MIN);
+        CHECK(memcmp(snapshot, oled_pixel_store.pages, sizeof snapshot) == 0);
+        break;
+    case 15:
+        UI_DrawProgressBar(5, 5, 24, 10, 0, 100, 75);
+        memcpy(snapshot, oled_pixel_store.pages, sizeof snapshot);
+        OLED_Clear();
+        UI_DrawProgressBar(-4, 60, 24, 10, 0, 100, 75);
+        for (int y = 60; y < 64; ++y) {
+            for (int x = 0; x < 128; ++x) {
+                int rx = x + 9, ry = y - 55;
+                bool expected = rx < 128 && (snapshot[ry / 8][rx] & (1U << (ry % 8))) != 0;
+                CHECK(P(x, y) == expected);
+            }
+        }
+        memcpy(snapshot, oled_pixel_store.pages, sizeof snapshot);
+        UI_DrawProgressBar(INT16_MAX, INT16_MIN, INT16_MAX, INT16_MAX, 0, 100, 100);
+        UI_DrawProgressBar(0, 0, 40, 10, 20, 20, 20);
+        CHECK(memcmp(snapshot, oled_pixel_store.pages, sizeof snapshot) == 0);
+        break;
+    case 16:
+        UIBrightness_Draw(5, true);
+        CHECK(!P(26, 26) && !P(26, 15) && P(26, 17));
+        CHECK(P(10, 48) && !P(50, 48));
+        UIBrightness_Draw(25, true);
+        CHECK(!P(26, 26) && P(26, 17));
+        UIBrightness_Draw(30, true);
+        CHECK(P(26, 26) && P(26, 15) && !P(26, 12));
+        UIBrightness_Draw(60, true);
+        CHECK(P(26, 26) && P(26, 15) && !P(26, 12));
+        UIBrightness_Draw(65, true);
+        CHECK(P(26, 26) && P(26, 12));
+        UIBrightness_Draw(100, true);
+        CHECK(P(26, 12) && P(118, 48) && !P(119, 48));
+        UIBrightness_Draw(5, true);
+        CHECK(!P(50, 48) && !P(26, 26));
+        break;
     default: return 1;
     }
 

@@ -53,3 +53,22 @@ void UI_DrawListItem(int16_t y, const char *label, bool selected)
         OLED_DrawChar((int16_t)(LABEL_X + i * OLED_CHAR_WIDTH), (int16_t)(y + LABEL_Y),
                       label[i], selected ? OLED_BLACK : OLED_WHITE);
 }
+
+void UI_DrawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
+                        int32_t minimum, int32_t maximum, int32_t value)
+{
+    if (w < 6 || h < 6 || minimum >= maximum ||
+        x >= (int)OLED_WIDTH || y >= (int)OLED_HEIGHT ||
+        (int32_t)x + w <= 0 || (int32_t)y + h <= 0) return;
+    OLED_FillRoundRect(x, y, w, h, 3, OLED_BLACK);
+    OLED_DrawRoundRect(x, y, w, h, 3, OLED_WHITE);
+    if (value < minimum) value = minimum;
+    if (value > maximum) value = maximum;
+    int32_t inner_width = w - 4;
+    int32_t fill = (int32_t)(((uint64_t)((int64_t)value - minimum) *
+                    (uint32_t)inner_width) / (uint64_t)((int64_t)maximum - minimum));
+    if (fill == 0 && value > minimum) fill = 1;
+    if (fill > 0)
+        OLED_FillRoundRect((int16_t)(x + 2), (int16_t)(y + 2),
+                           (int16_t)fill, (int16_t)(h - 4), 1, OLED_WHITE);
+}

@@ -258,6 +258,30 @@ python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe bui
 
 ### Settings 二级导航验收
 
+### UI Phase 3A 开发断点
+
+用户已确认 Brightness 实板验收通过。未提供亮度、功耗、响应时间或栈水位测量值。封存回归中 Host Debug / Release 各 190/190（含六张 Golden），标准 Debug / Release 固件和配置检查通过，静态分析各 27/27。
+
+Phase 3A-2 的 B 风格已接入。标准 `build/Debug/Watch.elf` 使用 Flash 48884 B、SRAM 18544 B，相比 3A-1 增加 544 B Flash，SRAM 无变化。Host Debug 190/190，既有六张 Golden 通过。RENDER-014～016 覆盖零进度、满进度、正进度最少一像素、降低后清除、裁剪、显存哨兵及太阳切档。RENDER-014 在进度条原型上复现了极小正进度不可见的问题。
+
+从工程根目录运行 `python -B tools/export_oled_preview.py build/ui3a-host-Debug/render_preview.exe build/ui3a2-preview --brightness`。原始画面由固件共用的 UIBrightness_Draw 生成。样张为 5%、25%、50%、75%、100%，包含 128×64 PNG、6 倍最近邻放大图及总览。人工视觉与实板验收待执行。
+
+最新 3A-1 复验使用增量构建。Host Debug 187/187，包含六张既有 Golden 和亮度专项用例。新增断言验证 Settings 的百分比省略前导零，以及连续刷屏失败触发 OLED 重初始化后恢复已确认的 55%。ValueEditor 的取消会将工作值复原，非法重入会结束当前编辑。Firmware Debug 通过，使用 Flash 48340 B、SRAM 18544 B。本轮未重跑 Release 或实板测试。
+
+Phase 3A-1 业务回归已完成。MSVC Host Debug 和 Release 各 187/187，包含六张既有 Golden。INPUT-032～036 覆盖预览、确认、取消、上下限、连发合并、Settings 数值、设置失败后禁止确认、重新初始化重试及故障期间取消。目标 Debug / Release 构建通过，配置检查通过。物理亮度和任务栈尚未测量。
+
+设置值只保存在 RAM。OLED 初始化对比度为 128，默认 50% 映射到 128。控制刻度使用整数公式 `(percent * 255 + 50) / 100`，5% 为 13，100% 为 255。设置失败后 OLED 离线，按现有 1 秒恢复间隔重新初始化并应用当前目标。取消会恢复进入前确认值。只有对比度命令成功后才允许确认。
+
+Phase 3A-2 待完成进度条边界及裁剪测试、三套真实像素预览、视觉评审、静态分析、DebugFull 诊断和实板验收。当前画面与进度条仍为原型，尚未进行像素级完整验证。
+
+ValueEditor 的初步实现位于 Components/ValueEditor。已增加负步长、越界初始值、非法策略、非整除步长的 Wrap、未激活操作及输出指针为空时的检查。2026-12-28 使用 MSVC Debug 在 build/value-red 运行 ValueEditor 单项测试通过。当前实现规定不足整步时先到边界，再次操作才循环。尚未完成完整测试矩阵、Refactor 和固件集成。
+
+续作中增加了 100 次重复进入、下界停止及 INT32_MIN 到 INT32_MAX 的大步长边界测试，MSVC Debug 的 ValueEditor 单项测试通过。此测试仍为单个 CTest 项，完整 Debug / Release 回归待执行。
+
+最新断点已接入 Brightness 原型，INPUT-032 在旧占位页上失败，接入后 MSVC Debug 单项通过，覆盖进入、增加和取消。OLED 默认对比度为 0x80，原型选用 50% 映射到 128，失败后标记设备离线并在重初始化后重试。当前进度条和页面仅是未完成实现。确认、边界、故障注入、恢复、Settings 数值、进度条裁剪和 15 张预览仍待补齐。此前完整测试运行因 OLED_DrawUInt 测试替身缺失导致链接失败，已补替身，尚未重新执行全量测试。不得烧录此中间状态。
+
+接续时先完成 ValueEditor 全边界测试并建立 Brightness 硬件失败恢复的失败测试，再实现运行时亮度状态、OLED 重初始化恢复、ProgressBar、三套 C 预览及 Settings 接入。最后执行两套 Host、两套固件、DebugFull、静态分析、配置检查和资源对比。上一阶段基线为 04899b5。
+
 | 编号 | 操作 | 预期 | 状态 |
 |---|---|---|---|
 | HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时窗口滚动一行，末项停止 | 开发者确认通过 |

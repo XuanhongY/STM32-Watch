@@ -36,6 +36,18 @@ static bool list_selected[4];
 static bool placeholder;
 static unsigned fail_frames;
 static uint8_t rtc_second;
+static uint8_t contrast_value = 128;
+static uint32_t displayed_brightness;
+static unsigned displayed_brightness_calls;
+static uint8_t displayed_brightness_min_digits;
+static unsigned contrast_calls, contrast_failures;
+HAL_StatusTypeDef OLED_SetContrast(uint8_t value)
+{
+    ++contrast_calls;
+    if (contrast_failures) { --contrast_failures; return HAL_ERROR; }
+    contrast_value = value;
+    return HAL_OK;
+}
 
 uint32_t HAL_GetTick(void) { return tick; }
 TickType_t xTaskGetTickCount(void) { return tick; }
@@ -143,7 +155,13 @@ void Log_Printf(const char *tag, const char *fmt, ...)
     }
     if (!strcmp(tag, "KEY")) ++logs;
 }
-HAL_StatusTypeDef OLED_Init(void) { ++oled_calls; return test == 16 ? HAL_ERROR : HAL_OK; }
+HAL_StatusTypeDef OLED_Init(void)
+{
+    ++oled_calls;
+    if (test == 16) return HAL_ERROR;
+    contrast_value = 128;
+    return HAL_OK;
+}
 HAL_StatusTypeDef OLED_Update(void)
 {
     ++oled_frames;
@@ -171,6 +189,13 @@ void OLED_DrawChar(int16_t x, int16_t y, char ch, uint8_t color)
         list_row[row][(x - 8) / 6] = ch;
         list_selected[row] = color == OLED_BLACK;
     }
+}
+void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uint8_t color)
+{
+    (void)x; (void)y; (void)color;
+    displayed_brightness = value;
+    displayed_brightness_min_digits = min_digits;
+    ++displayed_brightness_calls;
 }
 void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
 {
@@ -386,6 +411,117 @@ int main(int argc, char **argv)
         CHECK(count == 4 && fifo[2].events == BUTTON_EVENT_REPEAT);
         CHECK(fifo[3].timestamp_ms == 1980);
         break;
+    case 33:
+    case 34:
+    case 35:
+    case 36: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_DOWN, tap);
+        WatchApp_Step();
+        CHECK(displayed_brightness_calls && displayed_brightness == 50);
+        CHECK(displayed_brightness_min_digits == 1);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(contrast_calls == 0 && contrast_value == 128);
+        if (test == 33) {
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            CHECK(contrast_value == 140 && contrast_calls == 1);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(displayed_brightness == 55);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(WatchPages_BrightnessTarget() == 55 && contrast_calls == 1);
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            CHECK(contrast_value == 128);
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(contrast_value == 140 && displayed_brightness == 55);
+            unsigned before_retry = contrast_calls;
+            fail_frames = 2;
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            WatchApp_Step();
+            WatchApp_Step();
+            CHECK(oled_calls == 1 && contrast_calls == before_retry);
+            tick += 1000;
+            WatchApp_Step();
+            CHECK(oled_calls == 2 && contrast_value == 140 && contrast_calls == before_retry + 1);
+        } else if (test == 34) {
+            for (unsigned i = 0; i < 25; ++i) key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+            WatchApp_Step();
+            CHECK(contrast_value == 255 && contrast_calls == 1);
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            CHECK(contrast_calls == 1);
+            for (unsigned i = 0; i < 25; ++i) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+            WatchApp_Step();
+            CHECK(contrast_value == 13 && contrast_calls == 2);
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            CHECK(contrast_calls == 2);
+        } else {
+            contrast_failures = 1;
+            key(KEY_ID_UP, tap);
+            WatchApp_Step();
+            CHECK(contrast_calls == 1 && contrast_value == 128);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(!strcmp(detail_label, "") && contrast_calls == 1);
+            if (test == 36) {
+                key(KEY_ID_OK, back);
+                WatchApp_Step();
+                CHECK(contrast_value == 128 && contrast_calls == 1);
+                tick += 1000;
+                WatchApp_Step();
+                CHECK(contrast_calls == 1 && contrast_value == 128);
+                CHECK(displayed_brightness == 50);
+                break;
+            }
+            tick += 1000;
+            WatchApp_Step();
+            CHECK(contrast_value == 140 && contrast_calls == 2);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(displayed_brightness == 55);
+        }
+        CHECK(nor_programs == 0 && nor_erases == 0);
+        break;
+    }
+    case 32: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!placeholder && contrast_value == 128);
+        key(KEY_ID_UP, tap);
+        WatchApp_Step();
+        CHECK(contrast_value > 128);
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(contrast_value == 128);
+        break;
+    }
     case 30:
     case 31: {
         const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;

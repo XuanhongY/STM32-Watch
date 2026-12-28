@@ -4,6 +4,8 @@
 #include "UIMainMenu.h"
 #include "UIIcons.h"
 #include "UIWidgets.h"
+#include "UIBrightness.h"
+#include "ValueEditor.h"
 #include "PageManager.h"
 #include "ImageStore.h"
 #include "W25QXX.h"
@@ -25,6 +27,9 @@ static bool placeholder_render(void);
 static void settings_event(const void *event);
 static bool settings_render(void);
 static bool settings_detail_render(void);
+static void brightness_enter(void);
+static void brightness_event(const void *event);
+static bool brightness_render(void);
 
 static const Page home = {.event = home_event};
 static const Page menu = {.enter = menu_enter, .event = menu_event, .render = menu_render};
@@ -36,10 +41,13 @@ static const Page settings = {.enter = menu_enter, .event = settings_event,
                               .render = settings_render};
 static const Page settings_detail = {.enter = menu_enter, .event = placeholder_event,
                                      .render = settings_detail_render};
+static const Page brightness = {.enter = brightness_enter, .event = brightness_event,
+                                .render = brightness_render};
+enum { SETTINGS_BRIGHTNESS = 2, BRIGHTNESS_DEFAULT = 50 };
 static const MenuItem settings_items[] = {
     {"Watch Face", 0, false},
     {"Date & Time", 1, false},
-    {"Brightness", 2, false},
+    {"Brightness", SETTINGS_BRIGHTNESS, false},
     {"Screen Off", 3, false},
     {"System Info", 4, false}
 };
@@ -49,6 +57,9 @@ static const MenuDef settings_menu = {
 static UIEventGate gate;
 static MenuCursor menu_cursor;
 static MenuCursor settings_cursor;
+static ValueEditor brightness_editor;
+static uint8_t brightness_confirmed = BRIGHTNESS_DEFAULT;
+static bool contrast_applied = true;
 static bool dirty;
 static ImageIndex index;
 static ImageReader reader;
@@ -129,8 +140,57 @@ static void settings_event(const void *event)
 {
     UIEvent action = UIEvent_Map(event);
     if (action == UI_EVENT_BACK) PageManager_Pop(&pages);
-    else if (action == UI_EVENT_CONFIRM) PageManager_Push(&pages, &settings_detail);
+    else if (action == UI_EVENT_CONFIRM)
+        PageManager_Push(&pages, settings_cursor.selected == SETTINGS_BRIGHTNESS
+                         ? &brightness : &settings_detail);
     else move_cursor(&settings_menu, &settings_cursor, event, action);
+}
+
+static void brightness_enter(void)
+{
+    ValueEditor_Begin(&brightness_editor, 5, 100, 5, brightness_confirmed, VALUE_CLAMP);
+    dirty = true;
+}
+
+static void brightness_event(const void *event)
+{
+    const KeyEvent_t *key = event;
+    UIEvent action = UIEvent_Map(key);
+    int32_t value;
+    if (action == UI_EVENT_BACK) {
+        if (ValueEditor_Cancel(&brightness_editor, &value)) PageManager_Pop(&pages);
+    } else if (action == UI_EVENT_CONFIRM) {
+        if (contrast_applied && ValueEditor_Confirm(&brightness_editor, &value)) {
+            brightness_confirmed = (uint8_t)value;
+            PageManager_Pop(&pages);
+        }
+    } else if (short_press(key) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
+        bool changed = key->key_id == KEY_ID_UP ? ValueEditor_Increase(&brightness_editor) :
+                       key->key_id == KEY_ID_DOWN ? ValueEditor_Decrease(&brightness_editor) : false;
+        if (changed) { contrast_applied = false; dirty = true; }
+    }
+}
+
+uint8_t WatchPages_BrightnessTarget(void)
+{
+    int32_t value;
+    return ValueEditor_GetValue(&brightness_editor, &value) ? (uint8_t)value : brightness_confirmed;
+}
+
+void WatchPages_ContrastResult(bool applied)
+{
+    if (contrast_applied != applied) {
+        contrast_applied = applied;
+        if (PageManager_Current(&pages) == &brightness) dirty = true;
+    }
+}
+
+static bool brightness_render(void)
+{
+    if (!dirty) return false;
+    UIBrightness_Draw(WatchPages_BrightnessTarget(), contrast_applied);
+    dirty = false;
+    return true;
 }
 
 static bool settings_render(void)
@@ -142,6 +202,13 @@ static bool settings_render(void)
         if (index_in_menu >= settings_menu.count) break;
         UI_DrawListItem((int16_t)(UI_ROW_HEIGHT * row), settings_items[index_in_menu].label,
                         index_in_menu == settings_cursor.selected);
+        if (index_in_menu == SETTINGS_BRIGHTNESS) {
+            uint8_t color = index_in_menu == settings_cursor.selected ? OLED_BLACK : OLED_WHITE;
+            int digits = brightness_confirmed >= 100 ? 3 : (brightness_confirmed >= 10 ? 2 : 1);
+            int16_t value_x = (int16_t)(110 - digits * OLED_CHAR_WIDTH);
+            OLED_DrawUInt(value_x, (int16_t)(UI_ROW_HEIGHT * row + 4), brightness_confirmed, 1, color);
+            OLED_DrawChar(110, (int16_t)(UI_ROW_HEIGHT * row + 4), '%', color);
+        }
     }
     dirty = false;
     return true;
@@ -254,6 +321,9 @@ void WatchPages_Init(void)
 {
     MenuModel_Init(UIMainMenu_Definition(), &menu_cursor);
     MenuModel_Init(&settings_menu, &settings_cursor);
+    brightness_confirmed = BRIGHTNESS_DEFAULT;
+    brightness_editor = (ValueEditor){0};
+    contrast_applied = true;
     gate = (UIEventGate){0};
     PageManager_Init(&pages, &home);
 }

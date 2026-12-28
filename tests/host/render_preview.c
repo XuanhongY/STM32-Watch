@@ -3,6 +3,7 @@
 #include "UIIcons.h"
 #include "UIMainMenu.h"
 #include "UIWidgets.h"
+#include "UIBrightness.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,6 +149,17 @@ int main(int argc, char **argv)
         {"primitives", basic}, {"round-corners", corners}, {"inverted-text", text_sample},
         {"selected-list", list}, {"page-indicator", indicator}
     };
+    if (argc == 3 && strcmp(argv[2], "--brightness") == 0) {
+        static const uint8_t levels[] = {5, 25, 50, 75, 100};
+        for (unsigned i = 0; i < sizeof levels / sizeof levels[0]; ++i) {
+            char name[20];
+            int n = snprintf(name, sizeof name, "brightness-%03u", (unsigned)levels[i]);
+            if (n < 0 || (size_t)n >= sizeof name) return EXIT_FAILURE;
+            UIBrightness_Draw(levels[i], true);
+            if (!export_frame(argv[1], name)) return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
     if (argc == 4 && strcmp(argv[2], "--golden-frame") == 0)
         return export_golden_frame(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
