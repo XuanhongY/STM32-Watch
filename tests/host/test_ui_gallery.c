@@ -2,6 +2,9 @@
 #include "OLED_Text.h"
 #include "UIIcons.h"
 #include "UIMainMenu.h"
+#include "UIList.h"
+#include "UIWidgets.h"
+#include "UISystem.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -180,6 +183,91 @@ int main(int argc, char **argv)
             pose = next;
         }
         CHECK(!Motion_IsActive(&motion.slide));
+        break;
+    }
+    case 9: {
+        /* The rounded complement must match the original selection at row anchors. */
+        OLED_Clear();
+        UI_DrawListItem(16, "Memory", true);
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        OLED_Clear();
+        UI_DrawListItem(16, "Memory", false);
+        UI_InvertListSelection(16);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+
+        UIListMotion motion = {0};
+        cursor = (MenuCursor){3, 0};
+        UISettingsValues config = {55, 0, "SAVING"};
+        CHECK(UIList_Move(&motion, &settings_menu, &cursor, 1, 100));
+        UISettingsList_Draw(&settings_menu, &cursor, &motion, 190, &config);
+        CHECK(Motion_IsActive(&motion.progress));
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        UISettingsList_Draw(&settings_menu, &cursor, &motion, 190, &config);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        UISettingsList_Draw(&settings_menu, &cursor, &motion, 280, &config);
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        /* The pre-animation Settings layout at cursor {4,1}. */
+        OLED_Clear();
+        UI_DrawListItem(0, "Date & Time", false);
+        OLED_DrawString(74, 4, "SAVING", OLED_WHITE);
+        UI_DrawListItem(16, "Brightness", false);
+        OLED_DrawUInt(98, 20, 55, 1, OLED_WHITE);
+        OLED_DrawChar(110, 20, '%', OLED_WHITE);
+        UI_DrawListItem(32, "Screen Off", false);
+        OLED_DrawString(86, 36, "Never", OLED_WHITE);
+        UI_DrawListItem(48, "System Info", true);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+
+        static const MenuItem clipped[] = {
+            {"Top", 0, false}, {"Second", 1, false}, {"Third", 2, false},
+            {"Fourth", 3, false}, {"Bottom", 4, false}
+        };
+        const MenuDef list = {clipped, 5, MENU_LIST};
+        cursor = (MenuCursor){4, 1};
+        motion.from = motion.to = (UIListPose){10, 48};
+        Motion_Start(&motion.progress, 0, 256, 0, 180, MOTION_LINEAR, 0);
+        UIList_Draw(&list, &cursor, &motion, 0, NULL, NULL);
+        CHECK(count(8, 0, 36, 2) > 0 && count(8, 58, 36, 6) > 0);
+        break;
+    }
+    case 10: {
+        UIListMotion motion = {0};
+        cursor = (MenuCursor){3, 0};
+        CHECK(UIList_Move(&motion, &settings_menu, &cursor, 1, 100));
+        CHECK(cursor.selected == 4 && cursor.first == 1);
+        UIListPose mid = UIList_Sample(&motion, 190);
+        CHECK(mid.top == 8 && mid.focus == 48);
+        CHECK(UIList_Move(&motion, &settings_menu, &cursor, 1, 190));
+        CHECK(cursor.selected == 5 && cursor.first == 2);
+        CHECK(UIList_Sample(&motion, 190).top == mid.top);
+        CHECK(!UIList_Move(&motion, &settings_menu, &cursor, 1, 190));
+        CHECK(UIList_Sample(&motion, 600).top == 32 && !Motion_IsActive(&motion.progress));
+        for (unsigned i = 0; i < 4; ++i) CHECK(UIList_Move(&motion, &settings_menu, &cursor, -1, 600));
+        CHECK(cursor.selected == 1 && cursor.first == 1);
+        CHECK(UIList_Sample(&motion, 690).top == 24);
+        CHECK(UIList_Sample(&motion, 1000).top == 16 && !Motion_IsActive(&motion.progress));
+        CHECK(UIList_Move(&motion, &settings_menu, &cursor, -1, 1000));
+        CHECK(UIList_Sample(&motion, 1090).top == 8);
+        for (unsigned i = 0; i < 4; ++i) CHECK(UIList_Move(&motion, &settings_menu, &cursor, 1, 1090));
+        CHECK(cursor.selected == 4 && cursor.first == 1);
+        CHECK(UIList_Sample(&motion, 1090).top == 8);
+        CHECK(UIList_Sample(&motion, 1180).top == 12);
+        break;
+    }
+    case 11: {
+        for (uint8_t selected = 0; selected < 4; ++selected) {
+            int direction = selected ? 1 : -1;
+            cursor = (MenuCursor){(uint8_t)(selected - direction), 0};
+            UIListMotion motion = {0};
+            CHECK(UIList_Move(&motion, &system_menu, &cursor, direction, 0));
+            UIList_Draw(&system_menu, &cursor, &motion, 70, NULL, NULL);
+            CHECK(Motion_IsActive(&motion.progress));
+            UIList_Draw(&system_menu, &cursor, &motion, 150, NULL, NULL);
+            CHECK(!Motion_IsActive(&motion.progress));
+            memcpy(blank, oled_pixel_store.pages, sizeof blank);
+            UISystem_Draw(SYS_LIST, selected, NULL);
+            CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        }
         break;
     }
     default: return 1;

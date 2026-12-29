@@ -16,6 +16,8 @@ typedef struct {
     WatchTimingStats menu_draw, full_flush, partial_flush, page_switch;
     WatchTimingStats menu_transfer;
     uint32_t menu_missed_frames;
+    WatchTimingStats list_draw;
+    uint32_t list_missed_frames;
 } WatchUiTiming;
 
 extern volatile WatchUiTiming watch_ui_timing;

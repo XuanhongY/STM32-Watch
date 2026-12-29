@@ -100,6 +100,22 @@ void UI_DrawListItem(int16_t y, const char *label, bool selected)
                       label[i], selected ? OLED_BLACK : OLED_WHITE);
 }
 
+void UI_InvertListSelection(int16_t y)
+{
+    /* Disjoint spans match the radius-4 filled rectangle used by list items. */
+    static const uint8_t inset[] = {3, 1, 1, 0};
+    _Static_assert(UI_ROW_RADIUS == 4 && UI_ROW_HEIGHT == 16, "List selection mask geometry");
+    enum { ROW_WIDTH = OLED_WIDTH - 2 * UI_PAGE_MARGIN };
+    for (int16_t row = 0; row < UI_ROW_RADIUS; ++row) {
+        int16_t x = (int16_t)(UI_PAGE_MARGIN + inset[row]);
+        int16_t width = (int16_t)(ROW_WIDTH - 2 * inset[row]);
+        OLED_InvertArea(x, (int16_t)(y + row), width, 1);
+        OLED_InvertArea(x, (int16_t)(y + UI_ROW_HEIGHT - 1 - row), width, 1);
+    }
+    OLED_InvertArea(UI_PAGE_MARGIN, (int16_t)(y + UI_ROW_RADIUS),
+                    ROW_WIDTH, UI_ROW_HEIGHT - 2 * UI_ROW_RADIUS);
+}
+
 void UI_DrawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
                         int32_t minimum, int32_t maximum, int32_t value)
 {

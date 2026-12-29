@@ -468,3 +468,15 @@ python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.
 ~~~
 
 用户确认一级菜单滑动实板验收通过。精确帧率、绘制与传输耗时及长时统计仍为 **PENDING**。在一级菜单顺序点按、长按连发、途中反向，确认结束选中项、中途 OK 进入、退出和熄屏唤醒。检查滚动两端、卡片周围和名称区域无残影，静置后无周期传输。关注 `watch_ui_timing.menu_draw`、`menu_transfer`、`menu_missed_frames`、`full_flush` 和 `partial_flush`。传输样本含该帧全部局刷事务，时序换算沿用 `ticks_per_second`。掉帧计数表示过期的调度点，内容相同而省略的传输不计为掉帧。实际帧率和总线稳定性以实板采样为准。
+
+## Phase 4.4 · 二级列表动画
+
+Settings 和 System 使用相同的四行列表合成和 30 FPS 调度。普通移焦用 EaseOutCubic（150 ms），文字的位置不变。越过视口边缘时，窗口用 EaseInOutCubic（180 ms）滑动，正常逐项滚动时选中框保持在边缘。快速反向从当前视口和选中框位置采样，逻辑光标立即响应。整帧从黑底重画文字、数值与状态，再反转裁剪后的圆角选中框。页切换、熄屏及写失败使过渡收敛到当前逻辑位置。动画完成后停止周期刷新。
+
+宿主覆盖跨边缘裁剪、圆角反色掩码、重复绘制、连发反向、边界停止、页面退出和熄屏。Settings 状态值和 System 列表的动画终帧均与原静态布局像素一致。用最终 C 渲染器生成 GIF，Python 仅解码显存和打包帧。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase44-preview --list
+~~~
+
+用户确认二级菜单动画实板验收通过，实际帧率及总线时序仍待测。在 Settings 从第 1 行移动到第 4 行，再向下滑动一格，随后反向滚过视口上边缘。检查边缘选中框、文字裁剪和无残影。尝试连发、途中反向、短按 OK 及长按返回，重进后核对选中项和滚动位置。进入 System 检查四项行内移动。熄屏或离开页面后检查刷屏停止。可读取 watch_ui_timing.list_draw、list_missed_frames 与 full_flush。全帧的理论总线时间约 25.02 ms，30 FPS 是调度目标。

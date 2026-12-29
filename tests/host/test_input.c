@@ -237,6 +237,12 @@ bool OLED_GetPixel(int16_t x, int16_t y)
     CHECK(x >= 0 && x < (int)OLED_WIDTH && y >= 0 && y < (int)OLED_HEIGHT);
     return false;
 }
+static unsigned list_mask_spans;
+void OLED_InvertArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    CHECK(x >= 2 && x + w <= 126 && y >= 0 && y + h <= 64 && w > 0 && h > 0);
+    ++list_mask_spans;
+}
 void OLED_DrawChar(int16_t x, int16_t y, char ch, uint8_t color)
 {
     if (x == 110 && ch == '%') {
@@ -1034,11 +1040,13 @@ int main(int argc, char **argv)
         WatchApp_Step();
         CHECK(oled_frames == frames);
         for (unsigned i = 0; i < 4; ++i) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+        tick += 180;
         WatchApp_Step();
         CHECK(!strcmp(list_row[0], "Date & Time") && !list_selected[0]);
         CHECK(!strcmp(list_row[3], "System Info") && list_selected[3]);
         if (test == 30) {
             key(KEY_ID_DOWN, tap);
+            tick += 180;
             WatchApp_Step();
             CHECK(!strcmp(list_row[3], "Reset Settings") && list_selected[3]);
             frames = oled_frames;
@@ -1276,6 +1284,50 @@ int main(int argc, char **argv)
             WatchApp_Step();
             CHECK(oled_frames == frames + 3 && menu_partial_frames == 2);
         }
+        break;
+    }
+    case 59:
+    case 60: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(list_selected[0] && !strcmp(list_row[0], "Watch Face"));
+        key(KEY_ID_DOWN, tap);
+        WatchApp_Step();
+        CHECK(list_mask_spans == 9 && !list_selected[0]);
+        tick += 50;
+        if (test == 59) {
+            key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+            key(KEY_ID_UP, tap);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(date_focus && list_mask_spans == 9);
+            key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(list_selected[1]);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && list_selected[1] && list_mask_spans == 9);
+        }
+        unsigned frames = oled_frames;
+        tick += 250;
+        WatchApp_Step();
+        CHECK(oled_frames == frames);
         break;
     }
     default: return 1;

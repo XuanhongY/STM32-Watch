@@ -2,6 +2,7 @@
 #include "OLED_Text.h"
 #include "UIIcons.h"
 #include "UIMainMenu.h"
+#include "UIList.h"
 #include "UIWidgets.h"
 #include "UIBrightness.h"
 #include "UIScreenOff.h"
@@ -177,6 +178,33 @@ static bool export_menu_motion(const char *directory, unsigned fps)
     return true;
 }
 
+static bool export_list_motion(const char *directory, unsigned fps)
+{
+    if (fps != 30 && fps != 40) return false;
+    const struct { unsigned ms; int direction; } inputs[] = {
+        {150, 1}, {375, -1}, {600, 1}, {825, 1}, {1050, 1}, {1275, 1}, {1530, 1},
+        {1785, -1}, {1995, -1}, {2205, -1}, {2415, -1},
+        {2640, 1}, {2690, 1}, {2740, 1}, {2790, -1}, {2840, -1}
+    };
+    const UISettingsValues values = {65, 30, NULL};
+    unsigned input = 0;
+    UIListMotion motion = {0};
+    MenuCursor cursor = {0};
+    for (unsigned i = 0; i <= fps * 33 / 10; ++i) {
+        unsigned now = i * 1000 / fps;
+        while (input < sizeof inputs / sizeof inputs[0] && inputs[input].ms <= now) {
+            if (!UIList_Move(&motion, &settings_menu, &cursor, inputs[input].direction, inputs[input].ms))
+                return false;
+            ++input;
+        }
+        UISettingsList_Draw(&settings_menu, &cursor, &motion, now, &values);
+        char name[16];
+        int n = snprintf(name, sizeof name, "%04u", now);
+        if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -240,6 +268,8 @@ int main(int argc, char **argv)
         return export_golden_frame(argv[1], argv[3], true) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 4 && strcmp(argv[2], "--menu-motion") == 0)
         return export_menu_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 4 && strcmp(argv[2], "--list-motion") == 0)
+        return export_list_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
         const MenuCursor cursor = {2, 0};
         return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")
