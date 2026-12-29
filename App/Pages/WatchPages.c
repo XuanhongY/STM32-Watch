@@ -13,6 +13,7 @@
 #include "ImageStore.h"
 #include "W25QXX.h"
 #include "OLED_Text.h"
+#include "OLED_Timing.h"
 #include "BSP_Key.h"
 #include "main.h"
 
@@ -148,14 +149,13 @@ static bool menu_render(void)
 {
     if (!dirty) return false;
 #ifdef WATCH_UI_TIMING
-    uint32_t start = HAL_GetTick();
+    uint32_t start = OLED_TimingNow();
 #endif
-    if (!UIMainMenu_Draw(&menu_cursor)) return false;
+    bool drawn = UIMainMenu_Draw(&menu_cursor);
 #ifdef WATCH_UI_TIMING
-    uint32_t elapsed = HAL_GetTick() - start;
-    watch_ui_timing.menu_draw_last_ms = elapsed;
-    if (elapsed > watch_ui_timing.menu_draw_max_ms) watch_ui_timing.menu_draw_max_ms = elapsed;
+    OLED_TimingRecord(&watch_ui_timing.menu_draw, start, drawn);
 #endif
+    if (!drawn) return false;
     dirty = false;
     return true;
 }

@@ -1,5 +1,6 @@
 #include "KeyInput.h"
 #include "WatchApp.h"
+#include "OLED_Timing.h"
 #include "WatchPages.h"
 #include "UISystem.h"
 #include "BSP_Key.h"
@@ -196,7 +197,7 @@ HAL_StatusTypeDef OLED_Init(void)
 HAL_StatusTypeDef OLED_Update(void)
 {
     ++oled_frames;
-    if (test == 29) tick += 5;
+    if (test == 27 || test == 29) tick += 5;
     if (!fail_frames) return HAL_OK;
     --fail_frames;
     return HAL_TIMEOUT;
@@ -1081,8 +1082,7 @@ int main(int argc, char **argv)
             tick += 1000;
             WatchApp_Step();
             CHECK(oled_calls == 2 && oled_frames == 3 && !strcmp(menu_label, "Watch"));
-            CHECK(watch_ui_timing.page_flush_last_ms == 5 && watch_ui_timing.page_flush_max_ms == 5);
-            CHECK(watch_ui_timing.page_flush_failures == 2);
+            CHECK(watch_ui_timing.page_switch.count == 0 && watch_ui_timing.page_switch.failures == 1);
             rtc_second = 25;
             WatchApp_Step();
             CHECK(oled_frames == 3 && face_calls == 1);
@@ -1090,6 +1090,7 @@ int main(int argc, char **argv)
             WatchApp_Step();
             CHECK(face_calls == 2 && full_faces == 2);
         } else if (test == 27) {
+            CHECK(watch_ui_timing.page_switch.count == 1 && watch_ui_timing.page_switch.last_ticks == 5);
             key(KEY_ID_UP, BUTTON_EVENT_PRESS);
             WatchApp_Step();
             CHECK(oled_frames == 1);

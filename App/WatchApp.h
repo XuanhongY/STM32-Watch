@@ -20,12 +20,4 @@ bool WatchApp_CommitTime(const WatchDateTime *time);
 void WatchApp_SettingsChanged(void);
 void WatchApp_RequestReset(void);
 
-#ifdef WATCH_UI_TIMING
-typedef struct {
-    uint32_t menu_draw_last_ms, menu_draw_max_ms;
-    uint32_t page_flush_last_ms, page_flush_max_ms, page_flush_failures;
-} WatchUiTiming;
-extern volatile WatchUiTiming watch_ui_timing;
-#endif
-
 #endif

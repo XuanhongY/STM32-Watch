@@ -66,6 +66,7 @@ target_sources(test_input PRIVATE ${main_menu_sources} "${oled_dir}/OLED_GFX.c" 
 target_sources(test_input PRIVATE ../../App/Pages/UISystem.c)
 target_include_directories(test_input PRIVATE ../../Components/ValueEditor)
 target_compile_definitions(test_input PRIVATE WATCH_UI_TIMING=1)
+target_sources(test_input PRIVATE "${oled_dir}/OLED_Timing.c")
 target_include_directories(test_input PRIVATE "${menu_dir}")
 target_sources(render_preview PRIVATE ${main_menu_sources} ../../App/Pages/UIDateTime.c)
 target_sources(render_preview PRIVATE ../../App/Pages/UISystem.c)
@@ -77,6 +78,8 @@ endforeach()
 target_compile_definitions(test_ui_gallery PRIVATE WATCH_RENDER_TEST=1)
 add_executable(test_oled_transport test_oled_transport.c "${oled_dir}/OLED.c"
                ../../Components/WatchFace/WatchFace.c ${render_sources})
+target_sources(test_oled_transport PRIVATE "${oled_dir}/OLED_Timing.c")
+target_compile_definitions(test_oled_transport PRIVATE WATCH_UI_TIMING=1)
 target_include_directories(test_oled_transport PRIVATE mock ../../Core/Inc "${oled_dir}"
                            ../../BSP/RTC ../../Components/WatchFace "${menu_dir}" ../../App/Pages)
 target_include_directories(test_render PRIVATE "${oled_dir}" "${menu_dir}" ../../App/Pages)

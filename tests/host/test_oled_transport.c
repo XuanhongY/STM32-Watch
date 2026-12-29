@@ -1,4 +1,5 @@
 #include "OLED.h"
+#include "OLED_Timing.h"
 #include "WatchFace.h"
 #include "i2c.h"
 #include <stdio.h>
@@ -9,6 +10,8 @@
 
 I2C_HandleTypeDef hi2c1;
 static unsigned writes, data_writes, fail_at;
+static uint32_t tick = UINT32_MAX - 15U;
+uint32_t HAL_GetTick(void) { return tick; }
 static uint8_t commands[3];
 static struct {
     unsigned page, column, length;
@@ -21,6 +24,7 @@ HAL_StatusTypeDef HAL_I2C_Mem_Write(I2C_HandleTypeDef *bus, uint16_t addr, uint1
 {
     CHECK(bus == &hi2c1 && addr == OLED_ADDR && address_size == I2C_MEMADD_SIZE_8BIT);
     CHECK(timeout == OLED_TIMEOUT && bytes && length);
+    ++tick;
     if (++writes == fail_at) return HAL_TIMEOUT;
     if (control == OLED_CMD) {
         CHECK(length <= 2);
@@ -50,6 +54,8 @@ HAL_StatusTypeDef HAL_I2C_IsDeviceReady(I2C_HandleTypeDef *bus, uint16_t addr, u
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
+    OLED_TimingInit();
+    CHECK(!watch_ui_timing.uses_cycles && watch_ui_timing.ticks_per_second == 1000);
     switch (atoi(argv[1])) {
     case 1: {
         WatchDateTime now = {.year = 2026, .month = 1, .day = 2, .hour = 3, .minute = 4, .second = 5};
@@ -65,6 +71,8 @@ int main(int argc, char **argv)
         CHECK(transfer[0].page == 5 && transfer[1].page == 6);
         CHECK(transfer[0].column == 110 && transfer[1].column == 110);
         CHECK(transfer[0].length == 12 && transfer[1].length == 12);
+        CHECK(watch_ui_timing.full_flush.count == 1 && watch_ui_timing.full_flush.last_ticks == 32);
+        CHECK(watch_ui_timing.partial_flush.count == 1 && watch_ui_timing.partial_flush.last_ticks == 8);
         break;
     }
     case 2: {
@@ -78,6 +86,9 @@ int main(int argc, char **argv)
         writes = data_writes = 0;
         fail_at = 3;
         CHECK(OLED_Update() == HAL_TIMEOUT && writes == 3 && data_writes == 0);
+        CHECK(watch_ui_timing.full_flush.count == 1 && watch_ui_timing.full_flush.failures == 1);
+        CHECK(watch_ui_timing.full_flush.min_ticks == 32 && watch_ui_timing.full_flush.max_ticks == 32);
+        CHECK(watch_ui_timing.full_flush.total_ticks == 32 && watch_ui_timing.partial_flush.count == 0);
         break;
     }
     default: return 1;

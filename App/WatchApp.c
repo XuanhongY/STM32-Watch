@@ -6,6 +6,7 @@
 #include "task.h"
 #include "OLED_Text.h"
 #include "OLED.h"
+#include "OLED_Timing.h"
 #include "WatchFace.h"
 #include "WatchRTC.h"
 #include "WatchPages.h"
@@ -36,7 +37,18 @@ static bool settings_requested, settings_writing;
 static bool reset_requested, reset_writing;
 bool watch_app_metrics_ready;
 #ifdef WATCH_UI_TIMING
-volatile WatchUiTiming watch_ui_timing;
+static uint32_t page_switch_start, page_switch_ms;
+static bool page_switch_pending;
+
+static void finish_page_switch(bool success)
+{
+    if (!page_switch_pending) return;
+    /* Unsigned subtraction is unambiguous within one counter period. */
+    bool in_range = !watch_ui_timing.uses_cycles ||
+        HAL_GetTick() - page_switch_ms < UINT32_MAX / (watch_ui_timing.ticks_per_second / 1000U);
+    OLED_TimingRecord(&watch_ui_timing.page_switch, page_switch_start, success && in_range);
+    page_switch_pending = false;
+}
 #endif
 
 void WatchApp_Wait(uint32_t ticks)
@@ -67,15 +79,30 @@ void WatchApp_Wait(uint32_t ticks)
                 continue;
             }
         }
-        if (!app.startup && WatchPages_Event(&event)) {
-            app.screen = EMPTY;
-            return;
+        if (!app.startup) {
+#ifdef WATCH_UI_TIMING
+            uint32_t started = OLED_TimingNow();
+            uint32_t started_ms = HAL_GetTick();
+#endif
+            if (WatchPages_Event(&event)) {
+#ifdef WATCH_UI_TIMING
+                finish_page_switch(false);
+                page_switch_start = started;
+                page_switch_ms = started_ms;
+                page_switch_pending = true;
+#endif
+                app.screen = EMPTY;
+                return;
+            }
         }
     }
 }
 
 void WatchApp_Init(void)
 {
+#ifdef WATCH_UI_TIMING
+    OLED_TimingInit();
+#endif
     Log_Init();
     app = (WatchAppState){0};
     app.startup = 1;
@@ -127,6 +154,9 @@ static void service_screen_off(void)
 {
     uint32_t now = HAL_GetTick();
     bool newly_due = ScreenIdle_Timeout(&screen_idle, now, WatchPages_ScreenOffSeconds());
+#ifdef WATCH_UI_TIMING
+    if (newly_due) finish_page_switch(false);
+#endif
     if (!screen_idle.sleeping) {
         oled_off_pending = false;
         return;
@@ -196,15 +226,9 @@ static void display_failed(void)
 
 static void flush_page(void)
 {
-#ifdef WATCH_UI_TIMING
-    uint32_t start = HAL_GetTick();
-#endif
     HAL_StatusTypeDef status = OLED_Update();
 #ifdef WATCH_UI_TIMING
-    uint32_t elapsed = HAL_GetTick() - start;
-    watch_ui_timing.page_flush_last_ms = elapsed;
-    if (elapsed > watch_ui_timing.page_flush_max_ms) watch_ui_timing.page_flush_max_ms = elapsed;
-    if (status != HAL_OK) ++watch_ui_timing.page_flush_failures;
+    finish_page_switch(status == HAL_OK);
 #endif
     if (status == HAL_OK) {
         app.write_failed = 0;
@@ -230,6 +254,9 @@ static void update_screen(const WatchDateTime *now)
         status = OLED_Update();
     }
 
+#ifdef WATCH_UI_TIMING
+    finish_page_switch(status == HAL_OK);
+#endif
     if (status == HAL_OK) {
         if (target == FACE) app.displayed = *now;
         app.screen = target;

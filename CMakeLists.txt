@@ -105,6 +105,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Components/Log/log.c
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
+    BSP/OLED/OLED_Timing.c
     BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
@@ -148,7 +149,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 option(WATCH_GALLERY_DEMO "Build the debugger-armed Gallery sample installer" OFF)
-option(WATCH_UI_TIMING "Record menu rendering and non-Home OLED flush diagnostics" ON)
+option(WATCH_UI_TIMING "Record menu drawing, OLED transfers and page switch timings" ON)
 if(WATCH_UI_TIMING)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE WATCH_UI_TIMING=1)
 endif()
