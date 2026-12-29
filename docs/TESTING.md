@@ -480,3 +480,17 @@ python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.
 ~~~
 
 用户确认二级菜单动画实板验收通过，实际帧率及总线时序仍待测。在 Settings 从第 1 行移动到第 4 行，再向下滑动一格，随后反向滚过视口上边缘。检查边缘选中框、文字裁剪和无残影。尝试连发、途中反向、短按 OK 及长按返回，重进后核对选中项和滚动位置。进入 System 检查四项行内移动。熄屏或离开页面后检查刷屏停止。可读取 watch_ui_timing.list_draw、list_missed_frames 与 full_flush。全帧的理论总线时间约 25.02 ms，30 FPS 是调度目标。
+
+## Phase 4.5 · 页面横滑
+
+支持表盘和一级菜单、一级菜单和 Settings / System、Settings 和三个编辑页，以及 System 列表和普通详情。进入向左 190 ms，返回向右 170 ms，均为 30 FPS 调度和 EaseOutCubic。Gallery、确认弹窗、日期错误页和唤醒直接切换。
+
+在唯一的 SH1106 显存中按页移动旧画面，只在露出的横向视口绘制目的页。绘制使用现有静态渲染器、RTC 快照和缓存数据，不重跑页面生命周期或读写外置 Flash。日期确认会在写 RTC 前停止过渡。横移覆盖全屏，实际发送全帧。动画终点走原静态绘制。快速导航遇到上一段混合帧时，立即重绘最新目的页。熄屏、显示失败和恢复路径作废过渡。
+
+Host Debug 258/258，包含双向逐页字节对照、毫秒回绕、终帧一致性、过渡中途导航和熄屏取消。固件 Debug/Release 均通过。与同一工具链在隔离副本构建的 v0.5.0 相比，Debug 增加 5384 B Flash 和 384 B SRAM，Release 增加 5064 B Flash 和 376 B SRAM。当前 Flash 余量为 Debug 3316 B，Release 11024 B。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase45-preview --slides
+~~~
+
+用户确认页面过渡动画实板验收通过。实际绘制耗时、帧率及按键响应仍待测。复测时往返表盘、一级菜单、Settings/System 与支持的子页，检查方向、残影、终帧及滑动中输入。另核对熄屏唤醒及 Gallery、Reset Settings 和日期错误页的直接切换。诊断字段为 watch_ui_timing.slide_draw、slide_missed_frames 与 full_flush。

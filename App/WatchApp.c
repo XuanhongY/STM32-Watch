@@ -259,6 +259,7 @@ static void flush_page(void)
     finish_page_switch(status == HAL_OK);
 #endif
     if (status == HAL_OK) {
+        WatchPages_FrameDisplayed(true);
         app.write_failed = 0;
     } else {
         display_failed();
@@ -286,6 +287,7 @@ static void update_screen(const WatchDateTime *now)
     finish_page_switch(status == HAL_OK);
 #endif
     if (status == HAL_OK) {
+        WatchPages_FrameDisplayed(target == FACE);
         if (target == FACE) app.displayed = *now;
         app.screen = target;
         app.write_failed = 0;
@@ -393,9 +395,12 @@ uint32_t WatchApp_Step(void)
     if (!demo_active) service_settings();
     if (!screen_idle.sleeping && !demo_active && !settings_writing) WatchPages_Update();
     if (!screen_idle.sleeping && app.oled_ready) {
-        if (WatchPages_IsHome()) {
+        WatchSlideFrame slide = WatchPages_RenderSlide(&now, app.clock == CLOCK_OK);
+        if (slide == WATCH_SLIDE_DRAWN) {
+            flush_page();
+        } else if (slide != WATCH_SLIDE_WAIT && WatchPages_IsHome()) {
             if (app.clock != STARTING) update_screen(&now);
-        } else if (WatchPages_Render()) {
+        } else if (slide != WATCH_SLIDE_WAIT && WatchPages_Render()) {
             flush_page();
         }
     }

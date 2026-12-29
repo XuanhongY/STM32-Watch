@@ -3,6 +3,9 @@
 #include "UIIcons.h"
 #include "UIMainMenu.h"
 #include "UIList.h"
+#include "UIPageSlide.h"
+#include "WatchFace.h"
+#include "OLED.h"
 #include "UIWidgets.h"
 #include "UIBrightness.h"
 #include "UIScreenOff.h"
@@ -11,6 +14,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* WatchFace_Update is linked with the renderer. Preview paths only draw to RAM. */
+HAL_StatusTypeDef OLED_Update(void) { return HAL_ERROR; }
+HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    (void)x; (void)y; (void)w; (void)h;
+    return HAL_ERROR;
+}
 
 static void basic(void)
 {
@@ -205,6 +216,63 @@ static bool export_list_motion(const char *directory, unsigned fps)
     return true;
 }
 
+typedef enum { PREVIEW_FACE, PREVIEW_MENU, PREVIEW_SETTINGS, PREVIEW_BRIGHTNESS } PreviewPage;
+
+static void paint_transition(const void *data)
+{
+    switch (*(const PreviewPage *)data) {
+    case PREVIEW_FACE: {
+        const WatchDateTime time = {2026, 12, 29, 10, 9, 42};
+        WatchFace_Draw(&time);
+        break;
+    }
+    case PREVIEW_MENU: {
+        const MenuCursor cursor = {4, 0};
+        UIMainMenu_Draw(&cursor);
+        break;
+    }
+    case PREVIEW_SETTINGS: {
+        const MenuCursor cursor = {2, 0};
+        const UISettingsValues values = {65, 30, NULL};
+        UISettingsList_Draw(&settings_menu, &cursor, NULL, 0, &values);
+        break;
+    }
+    case PREVIEW_BRIGHTNESS:
+        UIBrightness_Draw(65, true);
+        break;
+    }
+}
+
+static bool export_page_slide(const char *directory, const char *scene)
+{
+    PreviewPage from, to;
+    if (!strcmp(scene, "face-menu")) {
+        from = PREVIEW_FACE; to = PREVIEW_MENU;
+    } else if (!strcmp(scene, "menu-settings")) {
+        from = PREVIEW_MENU; to = PREVIEW_SETTINGS;
+    } else if (!strcmp(scene, "settings-brightness")) {
+        from = PREVIEW_SETTINGS; to = PREVIEW_BRIGHTNESS;
+    } else return false;
+
+    UIPageSlide slide = {0};
+    PreviewPage current = from;
+    paint_transition(&current);
+    for (unsigned frame = 0; frame <= 39; ++frame) {
+        unsigned now = frame * 1000U / 30U;
+        if (frame == 6 || (frame == 23 && from != PREVIEW_FACE)) {
+            current = frame == 6 ? to : from;
+            UIPageSlide_Start(&slide, now, frame == 6);
+        }
+        if (Motion_IsActive(&slide.position))
+            UIPageSlide_Draw(&slide, now, paint_transition, &current);
+        if (!Motion_IsActive(&slide.position)) paint_transition(&current);
+        char name[16];
+        int n = snprintf(name, sizeof name, "%04u", now);
+        if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -270,6 +338,8 @@ int main(int argc, char **argv)
         return export_menu_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 4 && strcmp(argv[2], "--list-motion") == 0)
         return export_list_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 4 && strcmp(argv[2], "--page-slide") == 0)
+        return export_page_slide(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
         const MenuCursor cursor = {2, 0};
         return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")

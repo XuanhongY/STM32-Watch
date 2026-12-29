@@ -5,6 +5,7 @@
 #include "UIList.h"
 #include "UIWidgets.h"
 #include "UISystem.h"
+#include "UIPageSlide.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,6 +48,18 @@ static void icon_matches(UIIconId id, unsigned size, int x, int y, bool inverted
     capture(reference, 0, 0, size);
     memcpy(oled_pixel_store.pages, frame, sizeof frame);
     compare(reference, x, y, size, inverted);
+}
+
+static void paint_slide_fixture(const void *data)
+{
+    const uint8_t *which = data;
+    MenuCursor cursor = {4, 1};
+    if (*which) {
+        const UISettingsValues values = {65, 30, NULL};
+        UISettingsList_Draw(&settings_menu, &cursor, NULL, 0, &values);
+    } else {
+        UIMainMenu_Draw(&cursor);
+    }
 }
 
 int main(int argc, char **argv)
@@ -267,6 +280,39 @@ int main(int argc, char **argv)
             memcpy(blank, oled_pixel_store.pages, sizeof blank);
             UISystem_Draw(SYS_LIST, selected, NULL);
             CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        }
+        break;
+    }
+    case 12: {
+        static uint8_t before[OLED_PAGE_NUM][OLED_WIDTH];
+        static uint8_t after[OLED_PAGE_NUM][OLED_WIDTH];
+        for (uint8_t direction = 0; direction < 2; ++direction) {
+            uint8_t incoming = direction;
+            uint8_t outgoing = 1U - incoming;
+            paint_slide_fixture(&incoming);
+            memcpy(after, oled_pixel_store.pages, sizeof after);
+            paint_slide_fixture(&outgoing);
+            memcpy(before, oled_pixel_store.pages, sizeof before);
+            UIPageSlide slide;
+            uint32_t start = UINT32_MAX - 20U;
+            UIPageSlide_Start(&slide, start, incoming != 0);
+            CHECK(!UIPageSlide_Draw(&slide, start, paint_slide_fixture, &incoming));
+            for (uint32_t elapsed = 34; elapsed < slide.position.duration_ms; elapsed += 33) {
+                UIPageSlide_Draw(&slide, start + elapsed, paint_slide_fixture, &incoming);
+                int split = incoming ? (int)OLED_WIDTH + slide.shown : slide.shown;
+                for (unsigned page = 0; page < OLED_PAGE_NUM; ++page) {
+                    for (int x = 0; x < (int)OLED_WIDTH; ++x) {
+                        bool old = incoming ? x < split : x >= split;
+                        int column = old ? x - slide.shown :
+                                     incoming ? x - split : x + (int)OLED_WIDTH - split;
+                        CHECK(oled_pixel_store.pages[page][x] ==
+                              (old ? before[page][column] : after[page][column]));
+                    }
+                }
+            }
+            CHECK(!UIPageSlide_Draw(&slide, start + 240U, paint_slide_fixture, &incoming));
+            paint_slide_fixture(&incoming);
+            CHECK(memcmp(after, oled_pixel_store.pages, sizeof after) == 0);
         }
         break;
     }

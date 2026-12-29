@@ -18,6 +18,8 @@ typedef struct {
     uint32_t menu_missed_frames;
     WatchTimingStats list_draw;
     uint32_t list_missed_frames;
+    WatchTimingStats slide_draw;
+    uint32_t slide_missed_frames;
 } WatchUiTiming;
 
 extern volatile WatchUiTiming watch_ui_timing;

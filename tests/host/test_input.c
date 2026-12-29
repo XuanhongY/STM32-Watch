@@ -238,6 +238,15 @@ bool OLED_GetPixel(int16_t x, int16_t y)
     return false;
 }
 static unsigned list_mask_spans;
+static unsigned slide_draws;
+static int16_t viewport;
+void OLED_SetViewportX(int16_t x) { viewport = x; }
+void OLED_ShiftHorizontal(int16_t distance)
+{
+    CHECK(distance > -128 && distance < 128 && distance != 0 && viewport == 0);
+    ++slide_draws;
+}
+
 void OLED_InvertArea(int16_t x, int16_t y, int16_t w, int16_t h)
 {
     CHECK(x >= 2 && x + w <= 126 && y >= 0 && y + h <= 64 && w > 0 && h > 0);
@@ -332,6 +341,8 @@ HAL_StatusTypeDef WatchFace_Update(const WatchDateTime *now, const WatchDateTime
     return HAL_OK;
 }
 
+void WatchFace_Draw(const WatchDateTime *now) { last_face = *now; }
+
 static void queue_key(uint8_t id, uint16_t bits, uint8_t held)
 {
     CHECK(count < 32);
@@ -340,9 +351,12 @@ static void queue_key(uint8_t id, uint16_t bits, uint8_t held)
 
 static void key(uint8_t id, uint16_t bits)
 {
+    bool sliding = WatchPages_Sliding();
     ++tick;
     queue_key(id, bits, 0);
     WatchApp_Wait(10);
+    /* Legacy assertions target settled pages. Slide cases sample intermediate frames. */
+    if (test < 61 && !sliding && WatchPages_Sliding()) tick += 200;
 }
 
 static void save_picture(uint16_t id, uint8_t byte)
@@ -1116,7 +1130,7 @@ int main(int argc, char **argv)
             WatchApp_Step();
             CHECK(face_calls == 2 && full_faces == 2);
         } else if (test == 27) {
-            CHECK(watch_ui_timing.page_switch.count == 1 && watch_ui_timing.page_switch.last_ticks == 5);
+            CHECK(watch_ui_timing.page_switch.count == 1 && watch_ui_timing.page_switch.last_ticks == 205);
             key(KEY_ID_UP, BUTTON_EVENT_PRESS);
             WatchApp_Step();
             CHECK(oled_frames == 1);
@@ -1328,6 +1342,57 @@ int main(int argc, char **argv)
         tick += 250;
         WatchApp_Step();
         CHECK(oled_frames == frames);
+        break;
+    }
+    case 61:
+    case 62: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        CHECK(WatchPages_Sliding() && !WatchPages_IsHome());
+        tick += 40;
+        WatchApp_Step();
+        CHECK(slide_draws == 1 && viewport == 0 && !strcmp(menu_label, "Watch"));
+        if (test == 61) {
+            key(KEY_ID_UP, tap);
+            key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+            key(KEY_ID_OK, tap);
+            CHECK(!WatchPages_Sliding());
+            WatchApp_Step();
+            CHECK(!strcmp(list_row[0], "Watch Face"));
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_OK, tap);
+            CHECK(WatchPages_Sliding());
+            tick += 40;
+            WatchApp_Step();
+            CHECK(slide_draws == 2 && displayed_brightness == 50);
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(!WatchPages_Sliding() && list_selected[2]);
+            key(KEY_ID_OK, back);
+            CHECK(WatchPages_Sliding());
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(WatchPages_IsHome() && !WatchPages_Sliding() && full_faces == 2);
+            CHECK(nor_erases == 0 && nor_programs == 0 && rtc_writes == 0);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && !WatchPages_Sliding() && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && !strcmp(menu_label, "Watch"));
+            CHECK(oled_frames == frames + 1 && slide_draws == 1);
+        }
         break;
     }
     default: return 1;

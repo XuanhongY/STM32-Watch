@@ -108,6 +108,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/OLED/OLED_Timing.c
     Components/Motion/Motion.c
     App/Pages/UIList.c
+    App/Pages/UIPageSlide.c
     BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
