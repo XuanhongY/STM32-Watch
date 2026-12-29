@@ -106,6 +106,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
     BSP/OLED/OLED_Timing.c
+    Components/Motion/Motion.c
     BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
@@ -128,6 +129,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Key
     BSP/W25QXX
     BSP/OLED
+    Components/Motion
     BSP/RTC
     Components/WatchCalendar
     Components/WatchFace
