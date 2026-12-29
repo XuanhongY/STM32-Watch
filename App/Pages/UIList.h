@@ -24,8 +24,8 @@ typedef struct {
     const char *badge;
 } UISettingsValues;
 
-enum { SETTINGS_WATCH_FACE, SETTINGS_DATE_TIME, SETTINGS_BRIGHTNESS, SETTINGS_SCREEN_OFF,
-       SETTINGS_SYSTEM_INFO, SETTINGS_RESET };
+enum { SETTINGS_BRIGHTNESS, SETTINGS_SCREEN_OFF, SETTINGS_DATE_TIME, SETTINGS_WATCH_FACE,
+       SETTINGS_ABOUT, SETTINGS_RESET };
 extern const MenuDef settings_menu;
 
 void UISettingsList_Draw(const MenuDef *menu, const MenuCursor *cursor, UIListMotion *motion,

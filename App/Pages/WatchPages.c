@@ -46,9 +46,9 @@ static bool screen_off_render(void);
 static void date_time_enter(void);
 static void date_time_event(const void *event);
 static bool date_time_render(void);
-static void system_enter(void);
-static void system_event(const void *event);
-static bool system_render(void);
+static void about_enter(void);
+static void about_event(const void *event);
+static bool about_render(void);
 static void reset_enter(void);
 static void reset_event(const void *event);
 static void reset_update(void);
@@ -75,8 +75,8 @@ static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_e
                                  .render = screen_off_render};
 static const Page date_time = {.enter = date_time_enter, .event = date_time_event,
                                 .render = date_time_render};
-static const Page system_page = {.enter = system_enter, .exit = list_exit, .event = system_event,
-                                .render = system_render};
+static const Page about_page = {.enter = about_enter, .exit = list_exit, .event = about_event,
+                                .render = about_render};
 static UIEventGate gate;
 static MenuCursor menu_cursor;
 static UIMenuMotion menu_motion;
@@ -93,8 +93,8 @@ static uint8_t star_phase;
 static bool frame_ready;
 static uint8_t frame_regions;
 static MenuCursor settings_cursor;
-static MenuCursor system_cursor;
-static uint8_t system_view;
+static MenuCursor about_cursor;
+static uint8_t about_view;
 static uint16_t scanned_images;
 static ValueEditor brightness_editor;
 static ValueEditor screen_off_editor;
@@ -133,7 +133,7 @@ void WatchPages_StopMenuMotion(void)
     brightness_exit();
     frame_ready = false;
     const Page *current = PageManager_Current(&pages);
-    if (current == &menu || current == &settings || current == &system_page) dirty = true;
+    if (current == &menu || current == &settings || current == &about_page) dirty = true;
 }
 
 static void menu_exit(void)
@@ -182,7 +182,6 @@ static void menu_event(const void *event)
         const Page *target = &placeholder;
         if (item->id == UI_ICON_GALLERY) target = &gallery;
         if (item->id == UI_ICON_SETTINGS) target = &settings;
-        if (item->id == UI_ICON_SYSTEM) target = &system_page;
         PageManager_Push(&pages, target);
     } else {
         if (e->key_id != KEY_ID_UP && e->key_id != KEY_ID_DOWN) return;
@@ -309,7 +308,7 @@ static void settings_event(const void *event)
         if (settings_cursor.selected == SETTINGS_DATE_TIME) target = &date_time;
         if (settings_cursor.selected == SETTINGS_BRIGHTNESS) target = &brightness;
         if (settings_cursor.selected == SETTINGS_SCREEN_OFF) target = &screen_off;
-        if (settings_cursor.selected == SETTINGS_SYSTEM_INFO) target = &system_page;
+        if (settings_cursor.selected == SETTINGS_ABOUT) target = &about_page;
         if (settings_cursor.selected == SETTINGS_RESET) target = &reset_page;
         PageManager_Push(&pages, target);
     }
@@ -362,28 +361,29 @@ static bool reset_render(void)
     return true;
 }
 
-static void system_enter(void)
+static void about_enter(void)
 {
-    system_view = SYS_LIST;
+    about_view = SYS_LIST;
     dirty = true;
 }
 
-static void system_event(const void *event)
+static void about_event(const void *event)
 {
     UIEvent action = UIEvent_Map(event);
-    if (action == UI_EVENT_BACK && system_view == SYS_LIST) {
+    if (action == UI_EVENT_BACK && about_view == SYS_LIST) {
         PageManager_Pop(&pages);
     } else if (action == UI_EVENT_BACK || action == UI_EVENT_CONFIRM) {
         list_exit();
-        if (action == UI_EVENT_BACK) system_view = SYS_LIST;
-        else if (system_view == SYS_LIST) system_view = system_cursor.selected;
-        else if (system_view == SYS_MEMORY) system_view = SYS_HEAP;
-        else if (system_view == SYS_HEAP) system_view = SYS_STACK;
-        else if (system_view == SYS_STACK) system_view = SYS_MEMORY;
+        if (action == UI_EVENT_BACK) about_view = SYS_LIST;
+        else if (about_view == SYS_LIST) about_view = MenuModel_Current(&about_menu, &about_cursor)->id;
+        else if (about_view == SYS_MEMORY) about_view = SYS_HEAP;
+        else if (about_view == SYS_HEAP) about_view = SYS_STACK;
+        else if (about_view == SYS_STACK) about_view = SYS_MEMORY;
+        else return;
         UIEvent_OnTransition(&gate, event);
         dirty = true;
-    } else if (system_view == SYS_LIST) {
-        move_cursor(&system_menu, &system_cursor, event, action);
+    } else if (about_view == SYS_LIST) {
+        move_cursor(&about_menu, &about_cursor, event, action);
     }
 }
 
@@ -409,7 +409,7 @@ static bool draw_list(const MenuDef *definition, const MenuCursor *cursor,
     return true;
 }
 
-static void draw_system_detail(void)
+static void draw_about_detail(void)
 {
     SystemMetrics metrics = {0};
     SystemMetrics_Read(&metrics);
@@ -418,14 +418,14 @@ static void draw_system_detail(void)
     metrics.settings = settings_status == SETTINGS_RAM_ONLY ? "RAM ONLY" :
                        settings_status == SETTINGS_SAVING ? "Saving" :
                        SettingsStore_HasRecord() ? "Valid" : "Defaults";
-    UISystem_Draw(system_view, system_cursor.selected, &metrics);
+    UISystem_Draw(about_view, &metrics);
 }
 
-static bool system_render(void)
+static bool about_render(void)
 {
-    if (system_view == SYS_LIST) return draw_list(&system_menu, &system_cursor, NULL);
+    if (about_view == SYS_LIST) return draw_list(&about_menu, &about_cursor, NULL);
     if (!dirty) return false;
-    draw_system_detail();
+    draw_about_detail();
     dirty = false;
     return true;
 }
@@ -758,7 +758,7 @@ void WatchPages_Init(void)
     brightness_exit();
     frame_ready = false;
     MenuModel_Init(&settings_menu, &settings_cursor);
-    MenuModel_Init(&system_menu, &system_cursor);
+    MenuModel_Init(&about_menu, &about_cursor);
     scanned_images = UINT16_MAX;
     brightness_confirmed = SETTINGS_BRIGHTNESS_DEFAULT;
     brightness_editor = (ValueEditor){0};
@@ -780,23 +780,23 @@ bool WatchPages_Event(const KeyEvent_t *event)
     if (!UIEvent_Accept(&gate, event)) return false;
     const Page *previous = PageManager_Current(&pages);
     uint8_t depth = pages.depth;
-    uint8_t previous_system_view = system_view;
+    uint8_t previous_about_view = about_view;
     bool old_date_ok = date_view == DATE_VIEW_EDIT;
     PageManager_Event(&pages, event);
     const Page *next = PageManager_Current(&pages);
     bool entering = pages.depth > depth;
     bool eligible;
     if (next == previous) {
-        if (next != &system_page || previous_system_view == system_view) return false;
-        entering = previous_system_view == SYS_LIST;
-        eligible = entering || system_view == SYS_LIST;
+        if (next != &about_page || previous_about_view == about_view) return false;
+        entering = previous_about_view == SYS_LIST;
+        eligible = entering || about_view == SYS_LIST;
     } else {
         const Page *parent = entering ? previous : next;
         const Page *child = entering ? next : previous;
         eligible = (parent == &home && child == &menu) ||
-                   (parent == &menu && (child == &settings || child == &system_page)) ||
+                   (parent == &menu && child == &settings) ||
                    (parent == &settings && (child == &brightness || child == &screen_off ||
-                    child == &system_page || (child == &date_time &&
+                    child == &about_page || (child == &date_time &&
                     (entering ? date_view == DATE_VIEW_EDIT : old_date_ok))));
         UIEvent_OnTransition(&gate, event);
     }
@@ -827,9 +827,9 @@ static void paint_slide(const void *face)
     else if (current == &settings) {
         UISettingsValues values = settings_values();
         UISettingsList_Draw(&settings_menu, &settings_cursor, NULL, 0, &values);
-    } else if (current == &system_page) {
-        if (system_view == SYS_LIST) UIList_Draw(&system_menu, &system_cursor, NULL, 0, NULL, NULL);
-        else draw_system_detail();
+    } else if (current == &about_page) {
+        if (about_view == SYS_LIST) UIList_Draw(&about_menu, &about_cursor, NULL, 0, NULL, NULL);
+        else draw_about_detail();
     } else if (current == &brightness) {
         UIBrightness_Draw(WatchPages_BrightnessTarget(), true);
     } else if (current == &screen_off) {

@@ -4,7 +4,7 @@
 #include "MenuModel.h"
 
 #define SYSTEM_NA UINT32_MAX
-enum { SYS_DEVICE, SYS_MEMORY, SYS_STORAGE, SYS_VERSION, SYS_HEAP, SYS_STACK,
+enum { SYS_DEVICE_VERSION, SYS_MEMORY, SYS_STORAGE, SYS_HEAP, SYS_STACK,
        SYS_LIST };
 
 typedef struct {
@@ -16,8 +16,8 @@ typedef struct {
     const char *settings;
 } SystemMetrics;
 
-extern const MenuDef system_menu;
+extern const MenuDef about_menu;
 void SystemMetrics_Read(SystemMetrics *metrics);
-void UISystem_Draw(unsigned view, unsigned selection, const SystemMetrics *metrics);
+void UISystem_Draw(unsigned view, const SystemMetrics *metrics);
 
 #endif

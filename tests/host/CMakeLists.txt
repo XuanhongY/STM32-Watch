@@ -130,11 +130,11 @@ register_cases(PAGE test_page 4)
 register_cases(UI test_ui 22)
 register_cases(RENDER test_render 16)
 register_cases(OLED test_oled_transport 2)
-register_cases(UI2B test_ui_gallery 14)
+register_cases(UI2B test_ui_gallery 15)
 register_cases(MOTION test_motion 10)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(golden_names menu-b-01-Watch menu-b-02-Gallery menu-b-03-Games
-                 menu-b-04-Tools menu-b-05-Settings menu-b-06-System)
+                 menu-b-04-Tools menu-b-05-Pet menu-b-06-Settings)
 foreach(name IN LISTS golden_names)
     add_test(NAME "GOLDEN-${name}" COMMAND Python3::Interpreter -B
              "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/check_ui_golden.py"

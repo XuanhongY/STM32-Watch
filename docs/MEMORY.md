@@ -1,5 +1,27 @@
 # STM32F103C8T6 资源基线
 
+## v0.6.0 发布候选对照
+
+使用 GNU Tools for STM32 14.3.1 在隔离源码副本干净构建。各副本使用同一无 Git 元数据回退，避免版本字符串长度影响对照。Debug 为 `-Og -g3`，Release 为 `-Os -g0`，仅最终 Release 候选默认开启 LTO。数据为链接器内存区占用，单位 B。
+
+|阶段|Debug Flash|Debug SRAM|Release Flash|Release SRAM|
+|---|---:|---:|---:|---:|
+|v0.5.0 · `4a84e92`|56808|16328|49424|16320|
+|400 kHz 与诊断，动画前 · `84069e2`|57252|16456|49852|16448|
+|微动画完成 · `d3bcb1a`|62968|16752|55244|16728|
+|USB 移除 · `1cd6482`|45176|13592|40580|13576|
+|v0.6.0 候选，普通 Release 对照|45032|13592|40464|13576|
+|v0.6.0 候选，默认预设|45032|13592|34900|13568|
+
+- 动画前后独立相减，Debug 增加 5716 B Flash、296 B SRAM，Release 增加 5392 B Flash、280 B SRAM。I2C 400 kHz 与性能统计单独计入上一行。
+- USB 移除释放 Debug 17792 B Flash、3160 B SRAM，Release 14664 B Flash、3152 B SRAM。候选源码开启 LTO 后再释放 Release 5564 B Flash 和 8 B SRAM。
+- 候选相对 v0.5.0 净释放 Debug 11776 B Flash、2736 B SRAM，Release 14524 B Flash、2752 B SRAM。
+- 标准工作区固件带真实版本信息，Debug 实占 45064 B Flash、13592 B SRAM，余 20472 B 与 6888 B。Release 实占 34936 B Flash、13568 B SRAM，余 30600 B 与 6912 B。SRAM 余量按链接边界统计，运行期栈及堆仍需实板复验。
+
+## Phase 4.9 菜单精简
+
+标准 Debug 使用 Flash 45064 B、SRAM 13592 B，分别剩余 20472 B 和 6888 B。标准 Release（LTO）使用 Flash 34936 B、SRAM 13568 B，分别剩余 30600 B 和 6912 B。与 Phase 4.8 标准构建相比，Debug 释放 144 B Flash，Release 释放 136 B Flash，两套 SRAM 占用相同。六组菜单图标位图仍为 624 B。
+
 ## Phase 4.8 Flash 与 LTO
 
 在封存的 Phase 4.7 `1cd6482` 上，使用 ARM GNU 14.3.1 和同一套源码隔离构建。四组均通过链接，最终构建无编译告警。数据单位 B，Flash 与 SRAM 使用链接器内存区口径。相同的版本字符串和工作区状态用于隔离对比。

@@ -8,13 +8,13 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 
 ## 版本范围
 
-v0.5.0 已发布。RTC 表盘保留秒位局刷。短按 OK 进入 PixelSoft 图标菜单，UP / DOWN 移动，短按 OK 进入或确认，长按 OK 逐级返回。一级循环，四行列表到端停止，返回保留选择和窗口。Watch、Games、Tools 及 Settings 中的 Watch Face 仍为占位入口。
+v0.5.0 已发布。当前开发分支保留 RTC 表盘秒位局刷。短按 OK 进入 PixelSoft 图标菜单，顺序为 Watch、Gallery、Games、Tools、Pet、Settings。UP / DOWN 移动，短按 OK 进入或确认，长按 OK 逐级返回。一级循环，四行列表到端停止，返回保留选择和窗口。Watch、Games、Tools、Pet 及 Settings 中的 Watch Face 为占位入口。
 
 - Gallery 浏览 W25Q128 中的预置图片。普通固件不安装演示图片。
 - Settings 可编辑日期时间、亮度和自动熄屏。唤醒时第一组按键只点亮屏幕。亮度与熄屏时间使用外置 Flash 双扇区保存，RTC 独立走时。Reset Settings 只恢复亮度 50% 和熄屏 30 秒，不删除图片或修改 RTC。
-- System 与 Settings → System Info 共用设备、内存、存储及版本页面。Version 读取最近可见的版本标签，未打新标签时仍可能显示 v0.4.0。用短提交号、工作区标记及构建类型核对固件。
+- Settings → About 提供 Device & Version、Memory 和 Storage。版本取最近可达的正式标签，可用短提交号、工作区标记及构建类型核对固件。
 
-实板记录和待验证项见[测试与验收](docs/TESTING.md)，链接占用与堆栈采样见[资源审计](docs/MEMORY.md)。
+当前开发分支准备 v0.6.0。动画复用同一 OLED 显存，由应用任务按时间推进。六项菜单视觉方案已获确认，发布候选实板回归见[测试与验收](docs/TESTING.md)，同工具链版本对比见[资源审计](docs/MEMORY.md)。
 
 一代手表使用 ST-Link SWD 烧录与调试，已移除 USB CDC、USB 日志及上位机通信。UART + USB 转 TTL 可作为后续独立调试方案。
 

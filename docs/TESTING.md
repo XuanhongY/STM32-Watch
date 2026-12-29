@@ -290,12 +290,12 @@ ValueEditor 覆盖非法策略、负步长、越界初始值、非整除步长�
 
 ### Settings 二级导航验收
 
-HUI-20、21 的确认针对当时以 System Info 为末项的列表。当前版本按以下步骤复测。
+HUI-20、21 的原确认针对当时以 System Info 为末项的列表。Phase 4.9 按以下步骤复测。
 
 | 编号 | 操作 | 预期 | 状态 |
 |---|---|---|---|
-| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
-| HUI-21 | 从 System Info 打开系统列表，长按回 Settings，再返回一级菜单并重进 | 恢复原高亮与窗口，一级菜单保持 Settings | PENDING |
+| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首选 Brightness，选中 About 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
+| HUI-21 | 打开 About 和一个详情页，长按逐级返回，再重进 | Settings 与 About 分别恢复原高亮和窗口，一级菜单保持 Settings | PENDING |
 | HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
 
 INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。
@@ -521,4 +521,25 @@ ELF 与 MAP 未链接 USB Device、CDC、PCD、日志及格式化输出。SWD �
 
 Host Debug / Release 各 262/262，每套含 12 项 Golden。标准 ARM Debug / Release 干净构建、各 37/37 静态分析、CubeMX 源码和编译数据库检查通过。宿主 Golden 覆盖共享绘图代码，目标 MCU 的 Release LTO 画面仍需实板回归。
 
-实板验收 **PENDING**。通过 ST-Link 显式选择标准 `build/Release/Watch.elf` 并核对 System → Version，默认 F5 使用 Debug。冷启动及复位检查表盘、RTC 秒位和跨分局刷，检查三键连按和睡眠唤醒中的调度。往返两级菜单及编辑页确认过渡和最终像素，浏览已有 Gallery 图片，保存亮度和熄屏设置后复位读回。暂停后确认 `key_diag`、`watch_ui_timing` 与 `flash_diag` 可读，记录任务栈水位、关键事件丢弃和实际刷新时序。Release 使用 `-g0`，可用符号地址与 SWD 内存视图读取；字段类型可对照头文件或在 Debug 构建中查看。
+实板验收 **PENDING**。通过 ST-Link 显式选择标准 `build/Release/Watch.elf` 并核对版本页，默认 F5 使用 Debug。冷启动及复位检查表盘、RTC 秒位和跨分局刷，检查三键连按和睡眠唤醒中的调度。往返两级菜单及编辑页确认过渡和最终像素，浏览已有 Gallery 图片，保存亮度和熄屏设置后复位读回。暂停后确认 `key_diag`、`watch_ui_timing` 与 `flash_diag` 可读，记录任务栈水位、关键事件丢弃和实际刷新时序。Release 使用 `-g0`，可用符号地址与 SWD 内存视图读取；字段类型可对照头文件或在 Debug 构建中查看。
+
+## Phase 4.9 · 产品菜单与 About
+
+新轮播顺序为 Watch、Gallery、Games、Tools、Pet、Settings。用户确认六项视觉方案、Pet 图标和 Settings → About 布局。Watch、Tools、Pet、Settings 的已批准候选成为正式 Golden，Gallery、Games 沿用原基线。所有六项的静态画面和动画终帧分别核对 Golden，另保留双向动画终帧与静态 C 渲染的逐像素比较。
+
+Host Debug / Release 各 255/255。INPUT-027 覆盖首尾循环、快速移动与 Pet 占位。INPUT-030、031、050 覆盖 Settings 滚动记忆、About 合并字段、Memory 三页及 Storage 只读。原亮度、熄屏、校时、持久化和 Gallery 断言随入口位置更新后继续运行。两套固件构建、配置检查和各 37/37 静态分析通过。
+
+~~~powershell
+python -B tools/export_oled_preview.py build/3g-check/host-Debug/render_preview.exe build/phase49-preview --product-menu --scale 3
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase49-preview
+~~~
+
+实板验收 **PENDING**。从 Watch 向前绕到 Settings 并反向回 Watch，连续按键检查回弹和分页。选 Pet 核对中央反色猫、两侧正常墨色猫及占位页，返回应保持 Pet。进入 Settings 核对六项顺序，滚到 About 后检查设备与版本、Memory 三页及 Storage，逐级返回确认高亮和窗口记忆。再检查 Gallery、熄屏唤醒及 Reset Settings 取消路径。
+
+## v0.6.0 发布前复核
+
+视觉确认前的候选包含 `25b8a39` 及工作区的 Phase 4.9。Host Debug / Release 干净构建各通过 255/255，含当时参与 CTest 的 4 项已批准 Golden。视觉确认后 Host Debug / Release 各通过 263/263，其中六项静态和六项动画终帧 Golden 均在 CTest 实际通过。
+
+标准固件 Debug / Release 干净构建成功，两套静态分析各 37/37，无新增警告。CubeMX 6.16.1 在隔离副本生成并返回 OK。副本 Debug / Release 构建、配置源检查和编译数据库检查通过。标准与再生成 ELF/MAP 确认 USB 专属依赖缺席，Release LTO 及调试符号保留。已独立执行 F5 的构建任务，镜像和符号均指向标准 `build/Debug/Watch.elf`。
+
+400 kHz 已有用户实板目测记录。一级、二级、页面过渡和微动画已有各阶段实板功能记录。精确帧率、I2C 时序及长时统计仍待测。Phase 4.7 无 USB 冷启动与 SWD、Phase 4.8 Release LTO，以及 Phase 4.9 菜单和 About 的发布候选实板回归仍为 **PENDING**。

@@ -9,8 +9,8 @@ static const MenuItem items[] = {
     {"Gallery", UI_ICON_GALLERY, false},
     {"Games", UI_ICON_GAMES, false},
     {"Tools", UI_ICON_TOOLS, false},
-    {"Settings", UI_ICON_SETTINGS, false},
-    {"System", UI_ICON_SYSTEM, false}
+    {"Pet", UI_ICON_PET, false},
+    {"Settings", UI_ICON_SETTINGS, false}
 };
 
 _Static_assert(sizeof items / sizeof items[0] == UI_ICON_COUNT, "One menu entry per icon");

@@ -14,9 +14,9 @@
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
 #define PIXEL(x, y) OLED_GetPixel((int16_t)(x), (int16_t)(y))
 
-static const char *const labels[] = {"Watch", "Gallery", "Games", "Tools", "Settings", "System"};
+static const char *const labels[] = {"Watch", "Gallery", "Games", "Tools", "Pet", "Settings"};
 static const UIIconId ids[] = {UI_ICON_WATCH, UI_ICON_GALLERY, UI_ICON_GAMES, UI_ICON_TOOLS,
-                               UI_ICON_SETTINGS, UI_ICON_SYSTEM};
+                               UI_ICON_PET, UI_ICON_SETTINGS};
 
 static unsigned count(int x, int y, int w, int h)
 {
@@ -220,16 +220,14 @@ int main(int argc, char **argv)
         CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
         UISettingsList_Draw(&settings_menu, &cursor, &motion, 280, &config);
         memcpy(blank, oled_pixel_store.pages, sizeof blank);
-        /* The pre-animation Settings layout at cursor {4,1}. */
+        /* Independently compose the static Settings window at cursor {4,1}. */
         OLED_Clear();
-        UI_DrawListItem(0, "Date & Time", false);
-        OLED_DrawString(74, 4, "SAVING", OLED_WHITE);
-        UI_DrawListItem(16, "Brightness", false);
-        OLED_DrawUInt(98, 20, 55, 1, OLED_WHITE);
-        OLED_DrawChar(110, 20, '%', OLED_WHITE);
-        UI_DrawListItem(32, "Screen Off", false);
-        OLED_DrawString(86, 36, "Never", OLED_WHITE);
-        UI_DrawListItem(48, "System Info", true);
+        UI_DrawListItem(0, "Screen Off", false);
+        OLED_DrawString(86, 4, "Never", OLED_WHITE);
+        UI_DrawListItem(16, "Date & Time", false);
+        OLED_DrawString(74, 20, "SAVING", OLED_WHITE);
+        UI_DrawListItem(32, "Watch Face", false);
+        UI_DrawListItem(48, "About", true);
         CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
 
         static const MenuItem clipped[] = {
@@ -269,17 +267,21 @@ int main(int argc, char **argv)
         break;
     }
     case 11: {
-        for (uint8_t selected = 0; selected < 4; ++selected) {
+        CHECK(about_menu.count == 3);
+        for (uint8_t selected = 0; selected < about_menu.count; ++selected) {
             int direction = selected ? 1 : -1;
             cursor = (MenuCursor){(uint8_t)(selected - direction), 0};
             UIListMotion motion = {0};
-            CHECK(UIList_Move(&motion, &system_menu, &cursor, direction, 0));
-            UIList_Draw(&system_menu, &cursor, &motion, 70, NULL, NULL);
+            CHECK(UIList_Move(&motion, &about_menu, &cursor, direction, 0));
+            UIList_Draw(&about_menu, &cursor, &motion, 70, NULL, NULL);
             CHECK(Motion_IsActive(&motion.progress));
-            UIList_Draw(&system_menu, &cursor, &motion, 150, NULL, NULL);
+            UIList_Draw(&about_menu, &cursor, &motion, 150, NULL, NULL);
             CHECK(!Motion_IsActive(&motion.progress));
             memcpy(blank, oled_pixel_store.pages, sizeof blank);
-            UISystem_Draw(SYS_LIST, selected, NULL);
+            OLED_Clear();
+            UI_DrawListItem(0, "Device & Version", selected == SYS_DEVICE_VERSION);
+            UI_DrawListItem(16, "Memory", selected == SYS_MEMORY);
+            UI_DrawListItem(32, "Storage", selected == SYS_STORAGE);
             CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
         }
         break;
@@ -348,6 +350,25 @@ int main(int argc, char **argv)
         }
         UIMainMenu_DrawStar(0);
         CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        break;
+    case 15:
+        /* The pending fixtures still need visual review. Check that each
+         * animated endpoint agrees with the production static renderer. */
+        for (uint8_t selected = 0; selected < menu->count; ++selected) {
+            cursor.selected = selected;
+            CHECK(UIMainMenu_Draw(&cursor));
+            memcpy(blank, oled_pixel_store.pages, sizeof blank);
+            for (int direction = -1; direction <= 1; direction += 2) {
+                MenuCursor previous = cursor;
+                UIMenuMotion motion = {0};
+                CHECK(MenuModel_Move(menu, &previous, -direction));
+                CHECK(UIMainMenu_Move(&previous, &motion, direction, 0));
+                UIMainMenu_DrawMotion(&previous, &motion, UI_MENU_DURATION_MS / 2);
+                UIMainMenu_DrawMotion(&previous, &motion, UI_MENU_DURATION_MS);
+                CHECK(previous.selected == selected && !Motion_IsActive(&motion.slide));
+                CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+            }
+        }
         break;
     default: return 1;
     }

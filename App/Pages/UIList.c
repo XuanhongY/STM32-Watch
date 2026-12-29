@@ -5,11 +5,11 @@
 enum { WHOLE = 256, FOCUS_MS = 150, SCROLL_MS = 180 };
 
 static const MenuItem settings_items[] = {
-    {"Watch Face", SETTINGS_WATCH_FACE, false},
-    {"Date & Time", SETTINGS_DATE_TIME, false},
     {"Brightness", SETTINGS_BRIGHTNESS, false},
     {"Screen Off", SETTINGS_SCREEN_OFF, false},
-    {"System Info", SETTINGS_SYSTEM_INFO, false},
+    {"Date & Time", SETTINGS_DATE_TIME, false},
+    {"Watch Face", SETTINGS_WATCH_FACE, false},
+    {"About", SETTINGS_ABOUT, false},
     {"Reset Settings", SETTINGS_RESET, false}
 };
 const MenuDef settings_menu = {settings_items, sizeof settings_items / sizeof settings_items[0], MENU_LIST};
@@ -62,24 +62,20 @@ void UIList_Draw(const MenuDef *menu, const MenuCursor *cursor, UIListMotion *mo
     if (moving) UI_InvertListSelection(frame.focus);
 }
 
-typedef struct {
-    const UISettingsValues *values;
-    uint8_t badge_index;
-} SettingsDecor;
-
 static void settings_values(const void *data, uint8_t index, int16_t y, uint8_t ink)
 {
-    const SettingsDecor *decor = data;
+    const UISettingsValues *values = data;
     int16_t line = (int16_t)(y + 4);
-    if (index == decor->badge_index && decor->values->badge)
-        OLED_DrawString(74, line, decor->values->badge, ink);
+    /* Date & Time stays visible in all three Settings windows. */
+    if (index == SETTINGS_DATE_TIME && values->badge)
+        OLED_DrawString(74, line, values->badge, ink);
     if (index == SETTINGS_BRIGHTNESS) {
-        uint8_t value = decor->values->brightness;
+        uint8_t value = values->brightness;
         int digits = value >= 100 ? 3 : (value >= 10 ? 2 : 1);
         OLED_DrawUInt((int16_t)(110 - digits * OLED_CHAR_WIDTH), line, value, 1, ink);
         OLED_DrawChar(110, line, '%', ink);
     } else if (index == SETTINGS_SCREEN_OFF) {
-        uint16_t value = decor->values->timeout;
+        uint16_t value = values->timeout;
         if (!value) {
             OLED_DrawString(86, line, "Never", ink);
         } else {
@@ -93,6 +89,5 @@ static void settings_values(const void *data, uint8_t index, int16_t y, uint8_t 
 void UISettingsList_Draw(const MenuDef *menu, const MenuCursor *cursor, UIListMotion *motion,
                          uint32_t now, const UISettingsValues *values)
 {
-    SettingsDecor decor = {values, cursor->first == SETTINGS_BRIGHTNESS ? SETTINGS_SYSTEM_INFO : cursor->first};
-    UIList_Draw(menu, cursor, motion, now, settings_values, &decor);
+    UIList_Draw(menu, cursor, motion, now, settings_values, values);
 }

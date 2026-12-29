@@ -168,8 +168,8 @@ static bool export_menu_motion(const char *directory, unsigned fps)
 {
     if (fps != 30 && fps != 40) return false;
     const struct { unsigned ms; int direction; } inputs[] = {
-        {100, 1}, {400, 1}, {700, -1}, {1000, -1}, {1300, -1}, {1600, 1},
-        {1900, 1}, {1950, 1}, {2000, -1}, {2050, 1}
+        {100, 1}, {400, 1}, {700, 1}, {1000, 1}, {1300, 1}, {1600, 1},
+        {1900, -1}, {2200, -1}, {2250, -1}, {2300, 1}, {2350, -1}
     };
     unsigned input = 0;
     UIMenuMotion motion = {0};
@@ -227,12 +227,12 @@ static void paint_transition(const void *data)
         break;
     }
     case PREVIEW_MENU: {
-        const MenuCursor cursor = {4, 0};
+        const MenuCursor cursor = {UI_ICON_SETTINGS, 0};
         UIMainMenu_Draw(&cursor);
         break;
     }
     case PREVIEW_SETTINGS: {
-        const MenuCursor cursor = {2, 0};
+        const MenuCursor cursor = {SETTINGS_BRIGHTNESS, 0};
         const UISettingsValues values = {65, 30, NULL};
         UISettingsList_Draw(&settings_menu, &cursor, NULL, 0, &values);
         break;
@@ -305,6 +305,53 @@ static bool export_micro(const char *directory, bool star)
     return true;
 }
 
+static bool export_about(const char *directory)
+{
+    static const char *const names[] = {"device-version", "memory", "storage", "heap", "stack"};
+    const SystemMetrics sample = {72, 35072, 65536, 13568, 20480, 2800, 2700, 480, 384,
+                                  "v0.5.0", "a1b2c3d4", "Modified", "Release", 1, true, "Valid"};
+    const MenuCursor cursor = {SYS_DEVICE_VERSION, 0};
+    UIList_Draw(&about_menu, &cursor, NULL, 0, NULL, NULL);
+    if (!export_frame(directory, "about-list")) return false;
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        UISystem_Draw(i, &sample);
+        if (!export_frame(directory, names[i])) return false;
+    }
+    return true;
+}
+
+static bool export_product_menu(const char *directory)
+{
+    const MenuDef *menu = UIMainMenu_Definition();
+    MenuCursor cursor;
+    if (!MenuModel_Init(menu, &cursor)) return false;
+    for (unsigned i = 0; i < menu->count; ++i) {
+        char name[40];
+        const MenuItem *item = MenuModel_Current(menu, &cursor);
+        if (!item) return false;
+        int n = snprintf(name, sizeof name, "menu-b-%02u-%s", i + 1, item->label);
+        if (n < 0 || (size_t)n >= sizeof name || !UIMainMenu_Draw(&cursor) ||
+            !export_frame(directory, name) || !MenuModel_Move(menu, &cursor, 1)) return false;
+    }
+    OLED_Clear();
+    OLED_DrawString(10, 5, "24px", OLED_WHITE);
+    OLED_DrawString(43, 5, "16px", OLED_WHITE);
+    OLED_FillRoundRect(67, 0, 61, 48, 7, OLED_WHITE);
+    OLED_DrawString(73, 5, "24px", OLED_BLACK);
+    OLED_DrawString(102, 5, "16px", OLED_BLACK);
+    if (!UIIcon_Draw(UI_ICON_PET, UI_ICON_MAIN, 10, 19, false) ||
+        !UIIcon_Draw(UI_ICON_PET, UI_ICON_SIDE, 46, 23, false) ||
+        !UIIcon_Draw(UI_ICON_PET, UI_ICON_MAIN, 72, 19, true) ||
+        !UIIcon_Draw(UI_ICON_PET, UI_ICON_SIDE, 104, 23, true) ||
+        !export_frame(directory, "pet-icons")) return false;
+
+    const UISettingsValues values = {50, 30, NULL};
+    UISettingsList_Draw(&settings_menu, &(MenuCursor){SETTINGS_BRIGHTNESS, 0}, NULL, 0, &values);
+    if (!export_frame(directory, "settings-top")) return false;
+    UISettingsList_Draw(&settings_menu, &(MenuCursor){SETTINGS_ABOUT, 2}, NULL, 0, &values);
+    return export_frame(directory, "settings-about") && export_about(directory);
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -322,16 +369,10 @@ int main(int argc, char **argv)
         }
         return EXIT_SUCCESS;
     }
-    if (argc == 3 && strcmp(argv[2], "--system") == 0) {
-        static const char *const names[] = {"device", "memory", "storage", "version", "heap", "stack", "system-list"};
-        const SystemMetrics sample = {72, 53784, 65536, 18608, 20480, 2800, 2700, 480, 384,
-                                      "v0.4.0", "c268801", "Modified", "Debug", 1, true, "Valid"};
-        for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
-            UISystem_Draw(i, 1, &sample);
-            if (!export_frame(argv[1], names[i])) return EXIT_FAILURE;
-        }
-        return EXIT_SUCCESS;
-    }
+    if (argc == 3 && strcmp(argv[2], "--about") == 0)
+        return export_about(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 3 && strcmp(argv[2], "--product-menu") == 0)
+        return export_product_menu(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--date-time") == 0) {
         static const char *const names[] = {"year", "month", "day", "hour", "minute", "second", "confirm"};
         const WatchDateTime example = {2028, 2, 29, 23, 58, 45};

@@ -2,7 +2,7 @@
 
 [页面架构](UI_FRAMEWORK.md) · [里程碑](ROADMAP.md)
 
-PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项一级菜单。Gallery 使用现有浏览页，Settings 和 System 使用四行列表，Watch、Games、Tools 使用占位页。
+PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项一级菜单。Gallery 使用现有浏览页，Settings 和 About 复用四行列表，Watch、Games、Tools 和 Pet 使用占位页。
 
 ## 栅格与图形
 
@@ -23,7 +23,7 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 
 ## 一级图标轮播
 
-菜单数据由 `UIMainMenu_Definition()` 提供，顺序为 Watch、Gallery、Games、Tools、Settings、System。左右邻项使用 MenuModel 的循环导航规则，从当前游标的副本计算。静态渲染只写显存。固件使用 `UIMainMenu_Draw()` 绘制 B。A 与 C 由宿主预览参数选择。
+菜单数据由 `UIMainMenu_Definition()` 提供，顺序为 Watch、Gallery、Games、Tools、Pet、Settings。左右邻项使用 MenuModel 的循环导航规则，从当前游标的副本计算。静态渲染只写显存。固件使用 `UIMainMenu_Draw()` 绘制 B。A 与 C 由宿主预览参数选择。
 
 | 元素 | A · Soft Classic | B · PixelSoft Playful | C · Focus |
 |---|---|---|---|
@@ -36,7 +36,7 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 
 选中卡片用白底和黑色主图标，侧图标为白色。Focus 把侧图标外移并下沉，集中视觉重心。Playful 固定使用三个不对称的装饰位置。
 
-冷启动默认 Watch。UP/DOWN 短按移动一项，持续按住时接收 REPEAT，PRESS 和方向键 LONG 本身不移动。OK 短按确认，长按退一级。菜单游标在 RAM 保留到重新启动。Watch、Games、Tools 使用共用占位样式，显示图标、名称、Coming soon 和返回提示。Gallery 保留短按翻图。
+冷启动默认 Watch。UP/DOWN 短按移动一项，持续按住时接收 REPEAT，PRESS 和方向键 LONG 本身不移动。OK 短按确认，长按退一级。菜单游标在 RAM 保留到重新启动。Watch、Games、Tools 和 Pet 使用共用占位样式，显示图标、名称、Coming soon 和返回提示。Pet 使用原创 24×24 和 16×16 像素猫位图，Settings 使用齿轮。Gallery 保留短按翻图。
 
 `UIIcon_Draw(id, size, x, y, inverted)` 封装两组只读 SH1106 位图。两套图标分别设计，16 px 图标适当简化线条及开孔。布尔参数切换白色和黑色墨色，保留位图 0 位的背景。无效 ID 或尺寸返回 false 且不修改显存。装饰资源通过 `UIDecoration_Draw()` 使用原始尺寸。
 
@@ -50,7 +50,9 @@ PixelSoft V1 正式采用 Layout B · PixelSoft Playful。表盘可进入六项�
 
 16 px 行高保留字形上下各 4 px，四行视图采用无标题布局。需要标题及值列的业务可另行确定紧凑视图。
 
-Settings 顺序为 Watch Face、Date & Time、Brightness、Screen Off、System Info、Reset Settings。恢复弹窗默认选中 Cancel，短按 UP 或 DOWN 切换，短按 OK 确认，长按 OK 取消。保存期间忽略重复输入，成功提示约一秒后返回，失败可短按 OK 重试。列表到端停止，移出窗口才滚动。短按 OK 打开对应详情或编辑页。长按 OK 从详情回列表，再退回一级菜单。返回详情父页或在同一次开机中重进 Settings 时均保留选择与滚动窗口。默认 Button 配置在确认按下后 800 ms 产生 LONG，约 950 ms 产生首次 REPEAT，随后每 150 ms 连发。实际时刻受 10 ms 采样影响。
+Settings 顺序为 Brightness、Screen Off、Date & Time、Watch Face、About、Reset Settings。列表到端停止，越过视口才滚动。设置保存状态显示在所有窗口都可见的 Date & Time 行右侧。短按 OK 打开详情或编辑页，长按 OK 逐级返回，恢复原选择和滚动窗口。恢复弹窗默认选中 Cancel，短按 UP 或 DOWN 切换，短按 OK 确认，长按 OK 取消。保存期间忽略重复输入，成功提示约一秒后返回，失败可短按 OK 重试。默认 Button 配置在确认按下后 800 ms 产生 LONG，约 950 ms 产生首次 REPEAT，随后每 150 ms 连发。实际时刻受 10 ms 采样影响。
+
+About 依次显示 Device & Version、Memory、Storage。设备与版本合并页标题放在 y=3，信息行放在 y=14、24、34、44、54。最后一行摆放 Git 短提交号与工作区状态。Memory 保留三页轮换。
 
 ## 编辑与反馈
 
