@@ -59,7 +59,9 @@ set(render_sources "${oled_dir}/OLED_Pixels.c" "${oled_dir}/OLED_GFX.c"
                    ../../App/Pages/UIScreenOff.c)
 add_executable(test_render test_render.c ${render_sources})
 add_executable(render_preview render_preview.c ${render_sources})
-set(main_menu_sources ../../App/Pages/UIIcons.c ../../App/Pages/UIMainMenu.c "${menu_dir}/MenuModel.c")
+set(motion_dir ../../Components/Motion)
+set(main_menu_sources ../../App/Pages/UIIcons.c ../../App/Pages/UIMainMenu.c
+                      "${menu_dir}/MenuModel.c" "${motion_dir}/Motion.c")
 target_sources(test_input PRIVATE ${main_menu_sources} "${oled_dir}/OLED_GFX.c" ../../App/Pages/UIWidgets.c
                ../../App/Pages/UIBrightness.c ../../App/Pages/UIScreenOff.c ../../App/Pages/UIDateTime.c
                "${calendar_dir}/WatchCalendar.c" ${date_editor})
@@ -67,14 +69,14 @@ target_sources(test_input PRIVATE ../../App/Pages/UISystem.c)
 target_include_directories(test_input PRIVATE ../../Components/ValueEditor)
 target_compile_definitions(test_input PRIVATE WATCH_UI_TIMING=1)
 target_sources(test_input PRIVATE "${oled_dir}/OLED_Timing.c")
-target_include_directories(test_input PRIVATE "${menu_dir}")
+target_include_directories(test_input PRIVATE "${menu_dir}" "${motion_dir}")
 target_sources(render_preview PRIVATE ${main_menu_sources} ../../App/Pages/UIDateTime.c)
 target_sources(render_preview PRIVATE ../../App/Pages/UISystem.c)
 add_executable(test_ui_gallery test_ui_gallery.c ${render_sources} ${main_menu_sources})
 add_executable(test_motion test_motion.c ../../Components/Motion/Motion.c)
 target_include_directories(test_motion PRIVATE ../../Components/Motion)
 foreach(target IN ITEMS test_ui_gallery render_preview)
-    target_include_directories(${target} PRIVATE "${oled_dir}" "${menu_dir}" ../../App/Pages)
+    target_include_directories(${target} PRIVATE "${oled_dir}" "${menu_dir}" "${motion_dir}" ../../App/Pages)
     target_compile_definitions(${target} PRIVATE WATCH_UI_LAYOUT_PREVIEW=1)
 endforeach()
 target_compile_definitions(test_ui_gallery PRIVATE WATCH_RENDER_TEST=1)
@@ -112,7 +114,7 @@ endfunction()
 register_cases(BTN test_button 34)
 add_test(NAME ButtonLayout COMMAND test_layout)
 register_cases(BSP test_bsp_key 11)
-register_cases(INPUT test_input 56)
+register_cases(INPUT test_input 58)
 register_cases(FLASH test_flash 35)
 register_cases(IMAGE test_image 15)
 register_cases(SETTINGS test_settings 18)
@@ -120,8 +122,8 @@ register_cases(PAGE test_page 4)
 register_cases(UI test_ui 22)
 register_cases(RENDER test_render 16)
 register_cases(OLED test_oled_transport 2)
-register_cases(UI2B test_ui_gallery 7)
-register_cases(MOTION test_motion 9)
+register_cases(UI2B test_ui_gallery 8)
+register_cases(MOTION test_motion 10)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(golden_names menu-b-01-Watch menu-b-02-Gallery menu-b-03-Games
                  menu-b-04-Tools menu-b-05-Settings menu-b-06-System)
@@ -131,5 +133,10 @@ foreach(name IN LISTS golden_names)
              "$<TARGET_FILE:render_preview>"
              "${CMAKE_CURRENT_SOURCE_DIR}/golden/pixelsoft-v1/${name}.sh1106"
              "${CMAKE_CURRENT_BINARY_DIR}/golden-results/${name}")
+    add_test(NAME "MOTION-GOLDEN-${name}" COMMAND Python3::Interpreter -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/check_ui_golden.py"
+             "$<TARGET_FILE:render_preview>"
+             "${CMAKE_CURRENT_SOURCE_DIR}/golden/pixelsoft-v1/${name}.sh1106"
+             "${CMAKE_CURRENT_BINARY_DIR}/motion-golden-results/${name}" --motion)
 endforeach()
 set_tests_properties(INPUT-012 PROPERTIES TIMEOUT 5)

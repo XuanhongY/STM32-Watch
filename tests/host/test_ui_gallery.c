@@ -149,6 +149,39 @@ int main(int argc, char **argv)
         CHECK(PIXEL(39, 59) && !PIXEL(34, 59));
         CHECK(cursor.selected == 0 && cursor.first == 0);
         break;
+    case 8: {
+        UIMenuMotion motion = {0};
+        CHECK(UIMainMenu_Draw(&cursor));
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        CHECK(UIMainMenu_Move(&cursor, &motion, -1, 10));
+        CHECK(cursor.selected == 5 && Motion_GetValue(&motion.slide) == -44 * 256);
+        UIMainMenu_DrawMotion(&cursor, &motion, 10);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        UIMenuPose pose = UIMainMenu_DrawMotion(&cursor, &motion, 76);
+        CHECK(pose.card == 32 && pose.label == 0);
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        CHECK(UIMainMenu_Move(&cursor, &motion, 1, 76));
+        CHECK(cursor.selected == 0);
+        pose = UIMainMenu_DrawMotion(&cursor, &motion, 76);
+        CHECK(pose.card == 32 && memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        for (uint32_t now = 80; now <= 300; now += 4) {
+            memcpy(blank, oled_pixel_store.pages, sizeof blank);
+            UIMenuPose next = UIMainMenu_DrawMotion(&cursor, &motion, now);
+            for (unsigned page = 0; page < OLED_PAGE_NUM; ++page) {
+                for (unsigned x = 0; x < OLED_WIDTH; ++x) {
+                    if (blank[page][x] == oled_pixel_store.pages[page][x]) continue;
+                    if (page == 0) CHECK(x >= 44 && x < 84);
+                    if (page == 5 || page == 6)
+                        CHECK(next.label != pose.label && x >= 40 && x < 88);
+                    if (page == 7)
+                        CHECK((next.pill != pose.pill || next.label != pose.label) && x >= 26 && x < 102);
+                }
+            }
+            pose = next;
+        }
+        CHECK(!Motion_IsActive(&motion.slide));
+        break;
+    }
     default: return 1;
     }
 

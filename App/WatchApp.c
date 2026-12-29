@@ -58,7 +58,10 @@ void WatchApp_Wait(uint32_t ticks)
     /* Every wake uses the original budget, including during USB startup. */
     for (;;) {
         uint32_t elapsed = xTaskGetTickCount() - start;
-        if (elapsed >= ticks || !KeyInput_Receive(&event, ticks - elapsed)) return;
+        if (ticks && elapsed >= ticks) return;
+        uint32_t wait = ticks ? ticks - elapsed : 0;
+        if (app.oled_ready) wait = WatchPages_MenuWait(HAL_GetTick(), wait);
+        if (!KeyInput_Receive(&event, wait)) return;
         if (!event.events) {
             LOG("KEY", "SYNC held=%u", (unsigned)event.pressed_mask);
         } else {
@@ -76,6 +79,7 @@ void WatchApp_Wait(uint32_t ticks)
                     WatchPages_RetryRender();
                     return;
                 }
+                if (!wait) return;
                 continue;
             }
         }
@@ -95,6 +99,8 @@ void WatchApp_Wait(uint32_t ticks)
                 return;
             }
         }
+        /* Give queued input one dispatch even when a frame is already due. */
+        if (!wait) return;
     }
 }
 
@@ -122,6 +128,7 @@ void WatchApp_Init(void)
 
 static void oled_offline(void)
 {
+    WatchPages_StopMenuMotion();
     if (!app.oled_wait) LOG("OLED", "Offline");
     app.oled_ready = 0;
     oled_dark = false;
@@ -154,6 +161,7 @@ static void service_screen_off(void)
 {
     uint32_t now = HAL_GetTick();
     bool newly_due = ScreenIdle_Timeout(&screen_idle, now, WatchPages_ScreenOffSeconds());
+    if (newly_due) WatchPages_StopMenuMotion();
 #ifdef WATCH_UI_TIMING
     if (newly_due) finish_page_switch(false);
 #endif
@@ -224,10 +232,30 @@ static void display_failed(void)
     app.write_failed = 1;
 }
 
+static HAL_StatusTypeDef flush_menu_regions(uint8_t regions)
+{
+    /* Disjoint SH1106 pages. The worst case sends 812 vs 1112 wire bytes. */
+    HAL_StatusTypeDef status = HAL_OK;
+    if (regions & WATCH_FRAME_MENU_ICONS) {
+        status = OLED_UpdateArea(44, 0, 40, 8);
+        if (status == HAL_OK) status = OLED_UpdateArea(0, 8, OLED_WIDTH, 32);
+    }
+    if (status == HAL_OK && (regions & WATCH_FRAME_MENU_LABEL))
+        status = OLED_UpdateArea(40, 40, 48, 16);
+    if (status == HAL_OK && (regions & WATCH_FRAME_MENU_PILL))
+        status = OLED_UpdateArea(26, 56, 76, 8);
+    return status;
+}
+
 static void flush_page(void)
 {
-    HAL_StatusTypeDef status = OLED_Update();
+    uint8_t regions = WatchPages_FrameRegions();
 #ifdef WATCH_UI_TIMING
+    uint32_t started = regions ? OLED_TimingNow() : 0;
+#endif
+    HAL_StatusTypeDef status = regions ? flush_menu_regions(regions) : OLED_Update();
+#ifdef WATCH_UI_TIMING
+    if (regions) OLED_TimingRecord(&watch_ui_timing.menu_transfer, started, status == HAL_OK);
     finish_page_switch(status == HAL_OK);
 #endif
     if (status == HAL_OK) {
@@ -373,7 +401,8 @@ uint32_t WatchApp_Step(void)
     }
     uint32_t busy = xTaskGetTickCount() - tick;
     if (busy > key_diag.max_device_step_ms) key_diag.max_device_step_ms = busy;
-    return osKernelGetTickFreq() /
+    uint32_t wait = osKernelGetTickFreq() /
         (demo_active || settings_writing || settings_requested || reset_requested ||
          (!screen_idle.sleeping && WatchPages_HasWork()) ? 100U : 10U);
+    return app.oled_ready ? WatchPages_MenuWait(HAL_GetTick(), wait) : wait;
 }

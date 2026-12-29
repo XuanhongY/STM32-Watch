@@ -125,7 +125,7 @@ static bool export_main_menu(const char *directory)
     return true;
 }
 
-static bool export_golden_frame(const char *directory, const char *name)
+static bool export_golden_frame(const char *directory, const char *name, bool animated)
 {
     const MenuDef *menu = UIMainMenu_Definition();
     MenuCursor cursor;
@@ -136,11 +136,45 @@ static bool export_golden_frame(const char *directory, const char *name)
         if (!item) return false;
         int n = snprintf(candidate, sizeof candidate, "menu-b-%02u-%s", i + 1, item->label);
         if (n < 0 || (size_t)n >= sizeof candidate) return false;
+        if (strcmp(candidate, name) == 0 && animated) {
+            UIMenuMotion motion = {0};
+            MenuCursor previous = cursor;
+            if (!MenuModel_Move(menu, &previous, -1) ||
+                !UIMainMenu_Move(&previous, &motion, 1, 0)) return false;
+            UIMainMenu_DrawMotion(&previous, &motion, UI_MENU_DURATION_MS / 2);
+            UIMainMenu_DrawMotion(&previous, &motion, UI_MENU_DURATION_MS);
+            return export_frame(directory, candidate);
+        }
         if (strcmp(candidate, name) == 0)
             return UIMainMenu_Draw(&cursor) && export_frame(directory, candidate);
         if (!MenuModel_Move(menu, &cursor, 1)) return false;
     }
     return false;
+}
+
+static bool export_menu_motion(const char *directory, unsigned fps)
+{
+    if (fps != 30 && fps != 40) return false;
+    const struct { unsigned ms; int direction; } inputs[] = {
+        {100, 1}, {400, 1}, {700, -1}, {1000, -1}, {1300, -1}, {1600, 1},
+        {1900, 1}, {1950, 1}, {2000, -1}, {2050, 1}
+    };
+    unsigned input = 0;
+    UIMenuMotion motion = {0};
+    MenuCursor cursor = {0};
+    for (unsigned i = 0; i <= fps * 5 / 2; ++i) {
+        unsigned now = i * 1000 / fps;
+        while (input < sizeof inputs / sizeof inputs[0] && inputs[input].ms <= now) {
+            if (!UIMainMenu_Move(&cursor, &motion, inputs[input].direction, inputs[input].ms))
+                return false;
+            ++input;
+        }
+        UIMainMenu_DrawMotion(&cursor, &motion, now);
+        char name[16];
+        int n = snprintf(name, sizeof name, "%04u", now);
+        if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+    }
+    return true;
 }
 
 int main(int argc, char **argv)
@@ -201,7 +235,11 @@ int main(int argc, char **argv)
         return EXIT_SUCCESS;
     }
     if (argc == 4 && strcmp(argv[2], "--golden-frame") == 0)
-        return export_golden_frame(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
+        return export_golden_frame(argv[1], argv[3], false) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 4 && strcmp(argv[2], "--motion-golden") == 0)
+        return export_golden_frame(argv[1], argv[3], true) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 4 && strcmp(argv[2], "--menu-motion") == 0)
+        return export_menu_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
         const MenuCursor cursor = {2, 0};
         return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")

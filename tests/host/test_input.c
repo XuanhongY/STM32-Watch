@@ -202,6 +202,19 @@ HAL_StatusTypeDef OLED_Update(void)
     --fail_frames;
     return HAL_TIMEOUT;
 }
+static unsigned menu_partial_frames;
+HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    if (y == 0) {
+        CHECK(x == 44 && w == 40 && h == 8);
+        ++menu_partial_frames;
+        return OLED_Update();
+    }
+    CHECK((x == 0 && y == 8 && w == 128 && h == 32) ||
+          (x == 40 && y == 40 && w == 48 && h == 16) ||
+          (x == 26 && y == 56 && w == 76 && h == 8));
+    return HAL_OK;
+}
 void OLED_Clear(void)
 {
     menu_label[0] = '\0';
@@ -218,6 +231,11 @@ void OLED_Clear(void)
 void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color)
 {
     CHECK(x < OLED_WIDTH && y < OLED_HEIGHT && color <= 1);
+}
+bool OLED_GetPixel(int16_t x, int16_t y)
+{
+    CHECK(x >= 0 && x < (int)OLED_WIDTH && y >= 0 && y < (int)OLED_HEIGHT);
+    return false;
 }
 void OLED_DrawChar(int16_t x, int16_t y, char ch, uint8_t color)
 {
@@ -1095,12 +1113,15 @@ int main(int argc, char **argv)
             WatchApp_Step();
             CHECK(oled_frames == 1);
             key(KEY_ID_UP, tap);
+            tick += 220;
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "System"));
             key(KEY_ID_DOWN, tap);
+            tick += 220;
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "Watch"));
             for (unsigned i = 0; i < 302; ++i) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+            tick += 220;
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "Games"));
             key(KEY_ID_OK, tap);
@@ -1197,6 +1218,64 @@ int main(int argc, char **argv)
         key(KEY_ID_OK, BUTTON_EVENT_RELEASE);
         WatchApp_Step();
         CHECK(face_calls == 2 && full_faces == 2);
+        break;
+    }
+    case 57:
+    case 58: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "Watch"));
+        key(KEY_ID_DOWN, tap);
+        WatchApp_Step();
+        CHECK(menu_partial_frames == 0);
+        tick += 34;
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "Watch") && menu_partial_frames == 1);
+        tick += 68;
+        if (test == 57) {
+            WatchApp_Wait(WatchApp_Step());
+            CHECK(watch_ui_timing.menu_missed_frames > 0);
+            key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(placeholder && !WatchPages_IsHome()); /* Select Watch during reversal. */
+            key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(!strcmp(menu_label, "Watch"));
+            unsigned frames = oled_frames;
+            tick += 300;
+            WatchApp_Step();
+            CHECK(oled_frames == frames);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && !strcmp(menu_label, "Gallery"));
+            CHECK(menu_partial_frames == 1 && oled_frames == frames + 1);
+
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            tick += 34;
+            fail_frames = 1;
+            WatchApp_Step();
+            CHECK(watch_ui_timing.menu_transfer.failures == 1 && menu_partial_frames == 2);
+            WatchApp_Step();
+            CHECK(!strcmp(menu_label, "Games") && oled_frames == frames + 3);
+            tick += 300;
+            WatchApp_Step();
+            CHECK(oled_frames == frames + 3 && menu_partial_frames == 2);
+        }
         break;
     }
     default: return 1;

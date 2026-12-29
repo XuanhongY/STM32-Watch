@@ -97,6 +97,22 @@ bool UIIcon_Draw(UIIconId id, UIIconSize size, int16_t x, int16_t y, bool invert
     return false;
 }
 
+void UIIcon_DrawContrast(UIIconId id, UIIconSize size, int16_t x, int16_t y)
+{
+    if ((unsigned)id >= UI_ICON_COUNT || (size != UI_ICON_MAIN && size != UI_ICON_SIDE)) return;
+    const uint8_t *bits = size == UI_ICON_MAIN ? main_icons[id] : side_icons[id];
+    for (int row = 0; row < (int)size; ++row) {
+        int16_t py = (int16_t)(y + row);
+        const uint8_t *page = bits + (row / 8) * (int)size;
+        uint8_t mask = (uint8_t)(1U << (row % 8));
+        for (int col = 0; col < (int)size; ++col) {
+            int16_t px = (int16_t)(x + col);
+            if (px >= 0 && px < (int)OLED_WIDTH && (page[col] & mask))
+                OLED_DrawPixel((uint8_t)px, (uint8_t)py, !OLED_GetPixel(px, py));
+        }
+    }
+}
+
 bool UIDecoration_Draw(UIDecoration id, int16_t x, int16_t y, bool inverted)
 {
     if ((unsigned)id >= UI_DECOR_COUNT) return false;

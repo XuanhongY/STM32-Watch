@@ -18,6 +18,8 @@ typedef enum {
 /* Light ink on black when inverted is false, dark ink on white otherwise.
  * Background pixels are preserved. Invalid requests leave the frame untouched. */
 bool UIIcon_Draw(UIIconId id, UIIconSize size, int16_t x, int16_t y, bool inverted);
+/* Contrasting ink when a moving icon straddles the white card. */
+void UIIcon_DrawContrast(UIIconId id, UIIconSize size, int16_t x, int16_t y);
 bool UIDecoration_Draw(UIDecoration id, int16_t x, int16_t y, bool inverted);
 
 #endif

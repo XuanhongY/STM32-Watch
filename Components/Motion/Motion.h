@@ -8,7 +8,8 @@ typedef enum {
     MOTION_LINEAR,
     MOTION_EASE_OUT_CUBIC,
     MOTION_EASE_IN_OUT_CUBIC,
-    MOTION_EASE_OUT_BACK
+    MOTION_EASE_OUT_BACK,
+    MOTION_EASE_OUT_BACK_SOFT /* 1.1 coefficient, suitable for the menu carousel. */
 } MotionCurve;
 
 typedef struct {

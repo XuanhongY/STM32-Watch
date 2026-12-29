@@ -23,9 +23,11 @@ static int32_t ease(MotionCurve curve, int32_t t)
     case MOTION_EASE_IN_OUT_CUBIC:
         return t <= ONE / 2 ? cube_q16(2 * t) / 2
                             : ONE - cube_q16(2 * (ONE - t)) / 2;
-    case MOTION_EASE_OUT_BACK: {
+    case MOTION_EASE_OUT_BACK:
+    case MOTION_EASE_OUT_BACK_SOFT: {
+        int32_t back = curve == MOTION_EASE_OUT_BACK_SOFT ? INT32_C(72090) : BACK;
         int32_t rest = ONE - t;
-        int32_t factor = BACK - multiply_q16(BACK + ONE, rest);
+        int32_t factor = back - multiply_q16(back + ONE, rest);
         return ONE + multiply_q16(multiply_q16(rest, rest), factor);
     }
     case MOTION_LINEAR:

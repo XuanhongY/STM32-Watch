@@ -452,3 +452,19 @@ python tools/preview_motion.py build/3g-check/host-Debug/test_motion.exe build/p
 ~~~
 
 下一阶段先用 30 FPS 和约 220 ms 的局刷方案。选中项立即更新，视觉位置由 Motion 推进。用现有 App 的绝对帧截止时间和按键等候机制驱动采样，复用单显存重绘新旧姿态覆盖的页和列。输入反转时从当前位置开始新段，超期直接采样当前时刻。退出或熄屏停止，终帧调用既有静态渲染并对照原 Golden。实板帧率与时序依旧待测。
+
+## Phase 4.2 · 一级菜单动画
+
+一级菜单逻辑选中项由 MenuModel 即时更新，OK 短按进入该项，长按退出。视觉按 30 FPS 的绝对帧截止时间采样，一段 220 ms。相邻图标间距 44 px，使用现有 16 px 和 24 px 位图。柔和 Back 系数约 1.1，44 px 的峰值接近 2 px，仍保留 2 px 安全限幅。通用 Back 保留原系数。卡片按 36→32→38→36 px，胶囊按 9→15→9 px，名称在 110 ms 切换，星光位置固定。连续输入和反向输入从当前插值姿态继续，首尾环绕按相邻一步处理。
+
+仅使用原有显存。已同步菜单帧按页合并新旧变化，同一页每帧最多发送一次。图标带的第 0 页仅发送卡片列，第 1～4 页覆盖滚入滚出的左右边缘。名称或胶囊变化才发送对应的第 5～6 页或第 7 页。完全相同的可见姿态不发送。最多 812 个线上字节，400 kHz 时理论 18.27 ms。进入新页面、唤醒或写失败后全刷恢复。动画终帧走现有静态渲染，六项终帧分别与原 Golden 对比。
+
+Host GIF 使用同一 C 动画和菜单渲染路径，包含 Watch→Gallery→Games、反向、首尾环绕及快速连续切换。GIF 播放间隔有 10 ms 格式精度限制。
+
+Host Debug/Release 各 250/250，包括原有六项 Golden 和新增六项动画终帧 Golden。Release 相对 Phase 4.1 标准固件增加 2208 B Flash 和 88 B 静态 SRAM（最终 52088 / 16536 B）。Debug 最终 59656 B Flash、16544 B SRAM。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase42-preview
+~~~
+
+用户确认一级菜单滑动实板验收通过。精确帧率、绘制与传输耗时及长时统计仍为 **PENDING**。在一级菜单顺序点按、长按连发、途中反向，确认结束选中项、中途 OK 进入、退出和熄屏唤醒。检查滚动两端、卡片周围和名称区域无残影，静置后无周期传输。关注 `watch_ui_timing.menu_draw`、`menu_transfer`、`menu_missed_frames`、`full_flush` 和 `partial_flush`。传输样本含该帧全部局刷事务，时序换算沿用 `ticks_per_second`。掉帧计数表示过期的调度点，内容相同而省略的传输不计为掉帧。实际帧率和总线稳定性以实板采样为准。

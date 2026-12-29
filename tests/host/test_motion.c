@@ -107,6 +107,19 @@ int main(int argc, char **argv)
         Motion_Start(&motion, INT32_MAX, INT32_MIN, 0, 200, MOTION_EASE_OUT_BACK, UINT32_MAX);
         CHECK(Motion_Update(&motion, 140) == INT32_MIN);
         break;
+    case 10:
+        for (int32_t direction = -1; direction <= 1; direction += 2) {
+            int32_t peak = 0;
+            Motion_Start(&motion, 0, direction * 44000, 0, 220, MOTION_EASE_OUT_BACK_SOFT, 2000);
+            for (uint32_t ms = 0; ms <= 220; ++ms) {
+                int32_t sample = direction * Motion_Update(&motion, ms);
+                CHECK(sample < 46000);
+                if (sample > peak) peak = sample;
+            }
+            CHECK(peak >= 45900);
+            CHECK(Motion_GetValue(&motion) == direction * 44000);
+        }
+        break;
     default:
         return 1;
     }
