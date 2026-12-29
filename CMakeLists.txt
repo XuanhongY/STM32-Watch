@@ -42,7 +42,6 @@ set(CMAKE_ASM_FLAGS_RELEASE "-Os -g0 -DNDEBUG")
 
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
-    Components/Log/log.h
     BSP/OLED/OLED.h)
 
 # Add STM32CubeMX generated sources
@@ -102,7 +101,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages/UIIcons.c
     App/Pages/UIMainMenu.c
     Components/Button/Button.c
-    Components/Log/log.c
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
     BSP/OLED/OLED_Timing.c
@@ -127,7 +125,6 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Components/MenuModel
     Components/ValueEditor
     Components/Button
-    Components/Log
     BSP/Key
     BSP/W25QXX
     BSP/OLED

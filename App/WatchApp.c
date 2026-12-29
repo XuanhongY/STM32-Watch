@@ -14,7 +14,6 @@
 #include "GalleryDemo.h"
 #endif
 #include "cmsis_os2.h"
-#include "log.h"
 
 typedef enum { STARTING, CLOCK_OK, CLOCK_FAULT, NEED_TIME } ClockState;
 typedef enum { EMPTY, FACE, RTC_ERROR, TIME_ERROR } Screen;
@@ -55,19 +54,13 @@ void WatchApp_Wait(uint32_t ticks)
 {
     uint32_t start = xTaskGetTickCount();
     KeyEvent_t event;
-    /* Every wake uses the original budget, including during USB startup. */
+    /* Every wake uses the original budget. */
     for (;;) {
         uint32_t elapsed = xTaskGetTickCount() - start;
         if (ticks && elapsed >= ticks) return;
         uint32_t wait = ticks ? ticks - elapsed : 0;
         if (app.oled_ready) wait = WatchPages_MenuWait(HAL_GetTick(), wait);
         if (!KeyInput_Receive(&event, wait)) return;
-        if (!event.events) {
-            LOG("KEY", "SYNC held=%u", (unsigned)event.pressed_mask);
-        } else {
-            LOG("KEY", "%lu id=%u events=%u held=%u", (unsigned long)event.timestamp_ms,
-                (unsigned)event.key_id, (unsigned)event.events, (unsigned)event.pressed_mask);
-        }
         if (!app.startup) {
             bool was_asleep = screen_idle.sleeping;
             if (ScreenIdle_Input(&screen_idle, HAL_GetTick(), event.pressed_mask, event.events != 0)) {
@@ -109,7 +102,6 @@ void WatchApp_Init(void)
 #ifdef WATCH_UI_TIMING
     OLED_TimingInit();
 #endif
-    Log_Init();
     app = (WatchAppState){0};
     app.startup = 1;
     contrast_known = false;
@@ -120,16 +112,12 @@ void WatchApp_Init(void)
     reset_requested = reset_writing = false;
     watch_app_metrics_ready = false;
     WatchPages_Init();
-    if (!KeyInput_Start()) {
-        key_diag.start_failed = 1;
-        LOG("KEY", "Scan unavailable");
-    }
+    if (!KeyInput_Start()) key_diag.start_failed = 1;
 }
 
 static void oled_offline(void)
 {
     WatchPages_StopMenuMotion();
-    if (!app.oled_wait) LOG("OLED", "Offline");
     app.oled_ready = 0;
     oled_dark = false;
     contrast_known = false;
@@ -195,10 +183,8 @@ static void read_clock(WatchDateTime *now)
         app.clock = CLOCK_OK;
     } else if (app.rtc_ready && WatchRTC_TimeInvalid()) {
         /* 保持读写能力，等待显式校时，不能重置计数器。 */
-        if (app.clock != NEED_TIME) LOG("RTC", "Time out of range");
         app.clock = NEED_TIME;
     } else {
-        if (app.clock != CLOCK_FAULT) LOG("RTC", "RTC/LSE error %d", (int)status);
         app.clock = CLOCK_FAULT;
         app.rtc_ready = 0;
         app.rtc_wait = 1;
@@ -340,7 +326,6 @@ static void service_settings(void)
         WatchPages_ResetResult(result == W25QXX_OK);
         return;
     }
-    if (!settings_writing && result != W25QXX_OK) LOG("SET", "Save failed %d", (int)result);
     if (!settings_writing && !settings_requested)
         WatchPages_SettingsStatus(result == W25QXX_OK ? SETTINGS_STORED : SETTINGS_RAM_ONLY);
 }
@@ -349,7 +334,8 @@ uint32_t WatchApp_Step(void)
 {
     if (app.startup == 1) {
         app.startup = 2;
-        return 2000U;
+        /* Guard the OLED power-up interval before initializing the peripherals. */
+        return osKernelGetTickFreq() / 10U;
     }
     if (app.startup == 2) {
         app.startup = 3;

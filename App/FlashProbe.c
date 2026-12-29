@@ -1,6 +1,5 @@
 #include "FlashProbe.h"
 #include "W25QXX.h"
-#include "log.h"
 
 /* Debugger snapshot. done is published after the last field is filled. */
 static volatile struct {
@@ -33,9 +32,4 @@ void FlashProbe_Run(void)
     flash_diag.last_hal_error = info->last_hal_error;
     flash_diag.result = (uint8_t)result;
     flash_diag.done = 1;
-    LOG("FLASH", "id=%06lX init=%u sr_count=%u sr=%02X/%02X/%02X result=%u hal=%u",
-        (unsigned long)info->jedec_id, (unsigned)flash_diag.init_result,
-        (unsigned)flash_diag.sr_count,
-        (unsigned)flash_diag.sr[0], (unsigned)flash_diag.sr[1], (unsigned)flash_diag.sr[2],
-        (unsigned)result, (unsigned)info->last_hal_error);
 }

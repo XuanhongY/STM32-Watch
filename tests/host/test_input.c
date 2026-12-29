@@ -8,7 +8,6 @@
 #include "OLED_Text.h"
 #include "task.h"
 #include "queue.h"
-#include "log.h"
 #include "nor.h"
 #include "ImageStore.h"
 #include "W25QXX.h"
@@ -24,11 +23,10 @@
 /* Script a finite trace. The task runs until the last requested delay. */
 static jmp_buf done;
 static void (*scan)(void *);
-static unsigned test, round_no, rounds, count, head, levels, reads, logs;
+static unsigned test, round_no, rounds, count, head, levels, reads, receive_calls;
 static uint32_t tick, pause_ms;
 static KeyEvent_t fifo[32];
 static unsigned rtc_calls, face_calls, oled_calls;
-static unsigned discarded;
 static unsigned oled_frames, oled_pages, full_faces;
 static uint8_t first_page_byte;
 static char message[24];
@@ -122,7 +120,7 @@ int xQueueReceive(QueueHandle_t q, void *data, TickType_t wait)
         KeyEvent_t e = {tick, BUTTON_EVENT_PRESS, 0, 1};
         memcpy(data, &e, sizeof e);
         ++tick;
-        CHECK(logs < 2200);
+        CHECK(++receive_calls <= 200);
         return pdPASS;
     }
     if (!count) {
@@ -175,18 +173,8 @@ static void trace(unsigned n, unsigned mask)
     CHECK(round_no == n && reads == n * 3 && key_diag.scan_count == n);
 }
 
-void Log_Init(void) {}
 static unsigned flash_probes;
 void FlashProbe_Run(void) { ++flash_probes; }
-void Log_Printf(const char *tag, const char *fmt, ...)
-{
-    (void)fmt;
-    if (test == 18) {
-        ++discarded;
-        return;
-    }
-    if (!strcmp(tag, "KEY")) ++logs;
-}
 HAL_StatusTypeDef OLED_Init(void)
 {
     ++oled_calls;
@@ -453,7 +441,7 @@ int main(int argc, char **argv)
     case 11:
         tick = UINT32_MAX - 200;
         WatchApp_Init();
-        CHECK(WatchApp_Step() == 2000 && rtc_calls == 0);
+        CHECK(WatchApp_Step() == 100 && rtc_calls == 0);
         CHECK(flash_probes == 0);
         CHECK(WatchApp_Step() == 100 && rtc_calls == 1);
         tick += 4999;
@@ -466,16 +454,16 @@ int main(int argc, char **argv)
         tick = UINT32_MAX - 50;
         WatchApp_Init();
         WatchApp_Wait(WatchApp_Step());
-        CHECK(tick == 1949 && logs && !rtc_calls);
+        CHECK(tick == 49 && receive_calls == 100 && !rtc_calls);
         WatchApp_Wait(WatchApp_Step());
-        CHECK(tick == 2049 && face_calls == 1);
+        CHECK(tick == 149 && receive_calls == 200 && face_calls == 1);
         CHECK(WatchApp_Step() == 100 && face_calls == 2);
         break;
     case 13:
     case 14:
         WatchApp_Init();
         WatchApp_Wait(WatchApp_Step());
-        CHECK(!scan && key_diag.start_failed && tick == 2000);
+        CHECK(!scan && key_diag.start_failed && tick == 100);
         CHECK(WatchApp_Step() == 100 && face_calls == 1);
         break;
     case 15:
@@ -504,7 +492,7 @@ int main(int argc, char **argv)
     case 18:
         trace(6, 1);
         WatchApp_Wait(100);
-        CHECK(discarded == 2 && count == 0 && tick == 160);
+        CHECK(count == 0 && tick == 160);
         CHECK(key_diag.event_consumed == 2 && !key_diag.app_pressed_mask);
         break;
     case 19:

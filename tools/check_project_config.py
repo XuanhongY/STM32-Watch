@@ -26,7 +26,8 @@ def check(database):
         "I2C1.DutyCycle": "I2C_DUTYCYCLE_2",
         "I2C1.I2C_Mode": "I2C_Fast",
         "RCC.APB1Freq_Value": "36000000",
-        "PA11.Signal": "USB_DM", "PA12.Signal": "USB_DP",
+        "RCC.SYSCLKFreq_VALUE": "72000000",
+        "PA13.Signal": "SYS_JTMS-SWDIO", "PA14.Signal": "SYS_JTCK-SWCLK",
     }
     pins = {"PA7": "KEY_OK", "PB0": "KEY_DOWN", "PB10": "KEY_UP"}
     for pin, label in pins.items():
@@ -49,6 +50,11 @@ def check(database):
         ioc.get("I2C1.IPParameters", "").split(",")),
         "Watch.ioc must persist the I2C1 speed, duty and mode parameters")
     require("RTC" not in ioc.values(), "WatchRTC must own RTC initialization")
+    require(all(not re.search(r"USB|(?:U|US)ART", value)
+                for key, value in ioc.items() if re.fullmatch(r"Mcu\.IP\d+", key)),
+            "USB and UART peripherals must remain disabled")
+    require(not any(key.startswith(("USB_DEVICE.", "NVIC.USB_", "PA11.", "PA12.", "RCC.USBPrescaler"))
+                    for key in ioc), "USB settings must be absent and PA11/PA12 unassigned")
 
     def code(path):
         return re.sub(r"/\*.*?\*/|//[^\n]*", "", read(path), flags=re.S)
@@ -60,9 +66,9 @@ def check(database):
                 f"i2c.c needs hi2c1.Init.{field} = {value}")
     require(re.search(r"\bGPIO_InitStruct\.Mode\s*=\s*GPIO_MODE_AF_OD\s*;", i2c),
             "i2c.c needs alternate-function open-drain GPIO")
-    require(re.search(r"\bhpcd_USB_FS\.Init\.speed\s*=\s*PCD_SPEED_FULL\s*;",
-                      code("USB_DEVICE/Target/usbd_conf.c")),
-            "CDC RX buffer requires full-speed USB")
+    for path in ("Core/Src/main.c", "Core/Src/freertos.c", "Core/Src/stm32f1xx_it.c"):
+        require(not re.search(r"MX_USB_DEVICE_Init|RCC_PERIPHCLK_USB|HAL_PCD_|USB_LP_CAN1_RX0_IRQHandler",
+                              code(path)), f"{path} must not initialize or handle USB")
     for pin, label in pins.items():
         for suffix, value in (("Pin", "GPIO_PIN_" + pin[2:]), ("GPIO_Port", "GPIO" + pin[1])):
             macro = label + "_" + suffix
@@ -71,7 +77,7 @@ def check(database):
     # BSP-011 exercises the actual MX_GPIO_Init, including clocks, mode and pull.
     calls = {
         "Core/Src/main.c": ["MX_GPIO_Init", "MX_I2C1_Init", "MX_FREERTOS_Init"],
-        "Core/Src/freertos.c": ["MX_USB_DEVICE_Init", "WatchApp_Init", "WatchApp_Wait", "WatchApp_Step"],
+        "Core/Src/freertos.c": ["WatchApp_Init", "WatchApp_Wait", "WatchApp_Step"],
         "App/WatchApp.c": ["KeyInput_Start", "KeyInput_Receive", "OLED_Init", "WatchRTC_Init"],
         "App/KeyInput.c": ["xQueueCreateStatic", "xTaskCreateStatic", "BSP_Key_Read"],
     }
@@ -83,10 +89,12 @@ def check(database):
             require(re.search(rf"\b{name}\s*\(", source), f"{path} missing {name}")
 
     conf = code("Core/Inc/stm32f1xx_hal_conf.h")
-    for module in ["GPIO", "I2C", "PCD"] + (["SPI"] if spi else []):
+    require(not re.search(r"#\s*define\s+HAL_(?:PCD|HCD|UART|USART)_MODULE_ENABLED\b", conf),
+            "USB and UART HAL modules must be disabled")
+    for module in ["GPIO", "I2C"] + (["SPI"] if spi else []):
         require(re.search(rf"#\s*define\s+HAL_{module}_MODULE_ENABLED\b", conf), module)
     sources = ["WatchRTC.c", "BSP_Key.c", "KeyInput.c", "WatchApp.c", "Button.c",
-               "OLED.c", "gpio.c", "freertos.c", "usbd_cdc_if.c", "i2c.c"]
+               "OLED.c", "gpio.c", "freertos.c", "i2c.c"]
     if spi:
         sources.extend(["spi.c", "stm32f1xx_hal_spi.c"])
     for driver in ("stm32f1xx_hal_rtc", "stm32f1xx_hal_rtc_ex"):
@@ -97,6 +105,13 @@ def check(database):
 
     if database:
         entries = json.loads(database.read_text(encoding="utf-8"))
+        for entry in entries:
+            command = entry.get("command", " ".join(entry.get("arguments", [])))
+            require(not re.search(r"USB_DEVICE|STM32_USB_Device_Library|Components[/\\]Log|"
+                                  r"stm32f1xx_(?:hal_(?:pcd|hcd|uart|usart)|ll_usb)|"
+                                  r"-DHAL_(?:PCD|HCD|UART|USART)_MODULE_ENABLED",
+                                  f"{entry['file']} {command}", re.I),
+                    f"{entry['file']}: USB, UART or logging build dependency")
         for name in sources:
             matches = [e for e in entries if Path(e["file"]).name == name]
             require(len(matches) == 1, f"{name}: expected one compile command, found {len(matches)}")

@@ -1,5 +1,16 @@
 # STM32F103C8T6 资源基线
 
+## Phase 4.7 移除 USB CDC
+
+以 Phase 4.6 本地封存 `d3bcb1a` 的源码为基线，使用同一套 ARM GNU 14.3.1 干净构建。Debug 为 `-Og -g3`，Release 为 `-Os -g0`。下表来自同一口径的 ELF、MAP 和链接器内存区，单位 B。Flash 总量包含向量及链接对齐，SRAM 总量包括静态 FreeRTOS Heap 和链接预留。
+
+| 预设 | .text 前 → 后 | .rodata 前 → 后 | .data 前 → 后 | .bss 前 → 后 | Flash 前 → 后 | SRAM 前 → 后 |
+|---|---:|---:|---:|---:|---:|---:|
+| Debug | 58816 → 41824 | 3408 → 3056 | 488 → 40 | 14724 → 12012 | 63000 → 45208 | 16752 → 13592 |
+| Release | 51276 → 37388 | 3220 → 2892 | 488 → 40 | 14704 → 12000 | 55272 → 40608 | 16728 → 13576 |
+
+Debug 释放 Flash 17792 B、SRAM 3160 B，剩余 20328 B 和 6888 B。Release 释放 Flash 14664 B、SRAM 3152 B，剩余 24928 B 和 6904 B。释放来源包括 USB 中间件、HAL PCD、描述符和收发缓冲、CDC 类内存、日志缓冲及格式化代码。ELF 中仍有三个指向 `Default_Handler` 的芯片向量弱别名。FreeRTOS Heap、任务栈、链接预留均沿用前一阶段，实际栈水位与冷启动时间待实板采样。历史表格保留在下文。
+
 ## v0.5.0 发布准备
 
 Phase 3G 在独立空目录构建，使用 ARM GCC 14.3.1。提交前工作区标记为 Modified，Debug 和 Release 的占用与下表 3F 优化后一致。DebugFull（-O0 -g3）请求 88196 B Flash、16328 B SRAM，超出 65536 B Flash 上限 22660 B，链接失败，不能用于上板。版本字符串、工作区标记和编译器版本可能影响最终 Flash 字节数。以同次 ELF 和 MAP 为准。

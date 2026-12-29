@@ -12,10 +12,8 @@ def main(database):
     root = Path(__file__).resolve().parents[2]
     sources = {p for folder in ("App", "BSP", "Components")
                for p in (root / folder).rglob("*.c")}
-    # These CubeMX translation units also contain project-owned USB/task code.
-    sources.update(root / p for p in ("Core/Src/freertos.c",
-                                      "USB_DEVICE/App/usbd_cdc_if.c",
-                                      "USB_DEVICE/App/usb_device.c"))
+    # The generated task unit contains project-owned application hooks.
+    sources.add(root / "Core/Src/freertos.c")
     pending = sources.copy()
     failed = False
     for entry in json.loads(database.read_text(encoding="utf-8")):
