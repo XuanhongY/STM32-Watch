@@ -516,3 +516,9 @@ Host Debug / Release 各 262/262，包含每套 12 项 Golden。INPUT-011～014 
 ELF 与 MAP 未链接 USB Device、CDC、PCD、日志及格式化输出。SWD 仍可查看 `key_diag`、`watch_ui_timing`、`flash_diag`，符号表保留任务栈溢出和内存分配失败钩子。
 
 实板验收 **PENDING**。用 ST-Link F5 加载标准 Debug ELF，先在 `StartDefaultTask` 停靠，再运行。冷启动多次，检查 OLED 首帧、RTC 走时、三键与动画，以及 Flash 探测和 Gallery 原图。保持备份域供电并复位，核对 RTC 及已保存设置仍可读取。若测试板接有原 USB 数据口，连接电脑确认固件不枚举 CDC。由调试器观察按键队列峰值、任务栈和显示耗时。100 ms 是固件配置的外设上电裕量，板级冷启动时序仍待测。
+
+## Phase 4.8 · Release LTO
+
+Host Debug / Release 各 262/262，每套含 12 项 Golden。标准 ARM Debug / Release 干净构建、各 37/37 静态分析、CubeMX 源码和编译数据库检查通过。宿主 Golden 覆盖共享绘图代码，目标 MCU 的 Release LTO 画面仍需实板回归。
+
+实板验收 **PENDING**。通过 ST-Link 显式选择标准 `build/Release/Watch.elf` 并核对 System → Version，默认 F5 使用 Debug。冷启动及复位检查表盘、RTC 秒位和跨分局刷，检查三键连按和睡眠唤醒中的调度。往返两级菜单及编辑页确认过渡和最终像素，浏览已有 Gallery 图片，保存亮度和熄屏设置后复位读回。暂停后确认 `key_diag`、`watch_ui_timing` 与 `flash_diag` 可读，记录任务栈水位、关键事件丢弃和实际刷新时序。Release 使用 `-g0`，可用符号地址与 SWD 内存视图读取；字段类型可对照头文件或在 Debug 构建中查看。

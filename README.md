@@ -39,7 +39,7 @@ cmake --build --preset Debug
 arm-none-eabi-size build/Debug/Watch.elf
 ~~~
 
-默认开发使用 Debug（-Og -g3）。发布构建将两条 CMake 命令中的 Debug 换为 Release（-Os -g0）。DebugFull（-O0 -g3）仅供诊断，当前超出芯片容量，不能用于烧录。
+默认开发使用 Debug（-Og -g3）。发布构建将两条 CMake 命令中的 Debug 换为 Release（-Os -g0，默认开启 LTO）。如需对照普通 Release，在独立目录配置 `cmake --preset Release -B build/ReleaseNoLTO -DWATCH_RELEASE_LTO=OFF`。DebugFull（-O0 -g3）仅供诊断。
 
 VS Code 安装支持 `stlinkgdbtarget` 的 STM32Cube 扩展，在仓库根目录选择 **STM32 Watch Debug (ST-Link)**。Ctrl+Shift+B 只构建，F5 先运行同一[构建任务](.vscode/tasks.json)，再用 [ST-Link 配置](.vscode/launch.json) 加载 `build/Debug/Watch.elf` 的镜像和符号。F5 固定使用 Debug，不跟随其他预设。GalleryDemo 是独立的可选配置，使用手动构建的 `build/GalleryDemo/Watch.elf`。
 
@@ -67,7 +67,7 @@ python3 .github/scripts/analyze.py build/Debug/compile_commands.json
 python3 .github/scripts/analyze.py build/Release/compile_commands.json
 ~~~
 
-[分析脚本](.github/scripts/analyze.py) 用各预设的目标编译参数运行 GCC `-fanalyzer`，检查 App、BSP、Components 和含手写逻辑的 freertos.c。第三方库参与构建，但不单独分析其源文件。缺少分析目标、编译失败或新增告警会使任务失败。分析脚本仍保留 WatchApp.c 快照提交行的历史限定例外。Phase 5 显式初始化时间快照后，本地分析未再报该告警。
+[分析脚本](.github/scripts/analyze.py) 用各预设的目标编译参数运行 GCC `-fanalyzer`，检查 App、BSP、Components 和含手写逻辑的 freertos.c。分析时关闭 LTO，让 GCC 在当前编译单元内执行分析。第三方库参与构建，但不单独分析其源文件。缺少分析目标、编译失败或新增告警会使任务失败。分析脚本仍保留 WatchApp.c 快照提交行的历史限定例外。Phase 5 显式初始化时间快照后，本地分析未再报该告警。
 
 CI 不执行烧录、部署或硬件验收。板级测试见[测试清单](docs/TESTING.md)。
 

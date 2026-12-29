@@ -23,6 +23,10 @@ def main(database):
         pending.remove(source)
         print(f"Analyzing {source.relative_to(root)}", flush=True)
         args = shlex.split(entry["command"], posix=os.name != "nt")
+        # Analyze each translation unit now. With LTO, GCC can defer the
+        # analyzer passes to linking, which this script does not perform.
+        if any(arg == "-flto" or arg.startswith("-flto=") for arg in args):
+            args.append("-fno-lto")
         # GCC needs its compilation passes for -fanalyzer. Do not use -fsyntax-only.
         args[args.index("-o") + 1] = os.devnull
         args.extend(["-fanalyzer", "-Werror", "-fdiagnostics-color=never"])

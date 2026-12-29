@@ -48,6 +48,22 @@ add_executable(${CMAKE_PROJECT_NAME}
 add_subdirectory(cmake/stm32cubemx)
 target_compile_definitions(stm32cubemx INTERFACE $<$<CONFIG:DebugFull>:DEBUG>)
 
+option(WATCH_RELEASE_LTO "Enable link-time optimization for Release firmware" ON)
+if(WATCH_RELEASE_LTO)
+    foreach(target IN ITEMS ${CMAKE_PROJECT_NAME} STM32_Drivers FreeRTOS)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C>>:-flto>)
+    endforeach()
+    # Keep the debugger breakpoints on the two application hooks callable.
+    set_property(SOURCE Core/Src/freertos.c APPEND PROPERTY COMPILE_OPTIONS
+        $<$<CONFIG:Release>:-fno-lto>)
+    # The Cortex-M3 port references these symbols directly from inline assembly.
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
+        $<$<CONFIG:Release>:-flto>
+        $<$<CONFIG:Release>:LINKER:--undefined=vTaskSwitchContext>
+        $<$<CONFIG:Release>:LINKER:--undefined=pxCurrentTCB>)
+endif()
+
 # WatchRTC owns the backup domain. CubeMX may regenerate hal_conf without RTC.
 file(STRINGS Core/Inc/stm32f1xx_hal_conf.h rtc_enabled
     REGEX "^[ \t]*#define[ \t]+HAL_RTC_MODULE_ENABLED")
