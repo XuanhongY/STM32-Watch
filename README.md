@@ -8,7 +8,7 @@ STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧�
 
 ## 版本范围
 
-v0.5.0 发布准备中。RTC 表盘保留秒位局刷。短按 OK 进入 PixelSoft 图标菜单，UP / DOWN 移动，短按 OK 进入或确认，长按 OK 逐级返回。一级循环，四行列表到端停止，返回保留选择和窗口。Watch、Games、Tools 及 Settings 中的 Watch Face 仍为占位入口。
+v0.5.0 已发布。RTC 表盘保留秒位局刷。短按 OK 进入 PixelSoft 图标菜单，UP / DOWN 移动，短按 OK 进入或确认，长按 OK 逐级返回。一级循环，四行列表到端停止，返回保留选择和窗口。Watch、Games、Tools 及 Settings 中的 Watch Face 仍为占位入口。
 
 - Gallery 浏览 W25Q128 中的预置图片。普通固件不安装演示图片。
 - Settings 可编辑日期时间、亮度和自动熄屏。唤醒时第一组按键只点亮屏幕。亮度与熄屏时间使用外置 Flash 双扇区保存，RTC 独立走时。Reset Settings 只恢复亮度 50% 和熄屏 30 秒，不删除图片或修改 RTC。
@@ -21,7 +21,7 @@ v0.5.0 发布准备中。RTC 表盘保留秒位局刷。短按 OK 进入 PixelSo
 | 项目 | 当前配置 |
 |---|---|
 | MCU | Watch.ioc 选择 STM32F103C(8-B)Tx。链接脚本限定 64 KiB Flash、20 KiB SRAM |
-| OLED | 按 SH1106 页寻址，128 × 64，列偏移 2。I2C1 的 PB6 为 SCL，PB7 为 SDA。7 位地址 0x3C |
+| OLED | 按 SH1106 页寻址，128 × 64，列偏移 2。I2C1 Fast Mode 400 kHz，PB6 为 SCL，PB7 为 SDA。7 位地址 0x3C |
 | RTC | 依赖外部 32.768 kHz LSE。备份域 DR1 保存有效标记。当前板没有备用电池，断主电源不保证保时 |
 | 日志 | USB FS CDC，PA11 DM、PA12 DP。调试接口使用 PA13、PA14 |
 | SPI2 | PB12 FLASH_CS 初始化时预置高，PB13 SCK、PB14 MISO、PB15 MOSI。主机全双工、Mode 0、8 位、MSB、软件 NSS，36 MHz 八分频。启动等待后执行一次 [W25Q128JVSIQ 只读探测](docs/W25Q128.md) |

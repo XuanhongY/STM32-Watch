@@ -8,7 +8,7 @@
 |---|---|
 |MCU|STM32F103C8T6，64 KiB Flash、20 KiB SRAM，SWD PA13/PA14|
 |按键|PB10 KEY_UP、PB0 KEY_DOWN、PA7 KEY_OK，GPIO_Input、GPIO_PULLUP，低有效，无 EXTI|
-|显示|PB6/PB7 I2C1，应用任务独占 SH1106|
+|显示|PB6/PB7 复用开漏，I2C1 Fast Mode 400 kHz，Duty Cycle 2，应用任务独占 SH1106|
 |通信|PA11/PA12 USB FS CDC，默认任务内保留 MX_USB_DEVICE_Init|
 |时钟|APB1 36 MHz，USB 48 MHz，HAL 时基 TIM4，FreeRTOS 1000 Hz|
 |RTC|PC14/PC15 外接 LSE，WatchRTC 管理备份域，CubeMX 不启用 RTC 初始化|

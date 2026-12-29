@@ -22,6 +22,10 @@ def check(database):
     expected = {
         "ProjectManager.LibraryCopy": "0",
         "PB6.Signal": "I2C1_SCL", "PB7.Signal": "I2C1_SDA",
+        "I2C1.ClockSpeed": "400000",
+        "I2C1.DutyCycle": "I2C_DUTYCYCLE_2",
+        "I2C1.I2C_Mode": "I2C_Fast",
+        "RCC.APB1Freq_Value": "36000000",
         "PA11.Signal": "USB_DM", "PA12.Signal": "USB_DP",
     }
     pins = {"PA7": "KEY_OK", "PB0": "KEY_DOWN", "PB10": "KEY_UP"}
@@ -38,16 +42,24 @@ def check(database):
             "PB12.PinState": "GPIO_PIN_SET", "PB13.Signal": "SPI2_SCK",
             "PB14.Signal": "SPI2_MISO", "PB15.Signal": "SPI2_MOSI",
             "SPI2.BaudRatePrescaler": "SPI_BAUDRATEPRESCALER_8",
-            "RCC.APB1Freq_Value": "36000000",
         })
     for key, value in expected.items():
         require(ioc.get(key) == value, f"Watch.ioc needs {key}={value}")
+    require({"ClockSpeed", "DutyCycle", "I2C_Mode"}.issubset(
+        ioc.get("I2C1.IPParameters", "").split(",")),
+        "Watch.ioc must persist the I2C1 speed, duty and mode parameters")
     require("RTC" not in ioc.values(), "WatchRTC must own RTC initialization")
 
     def code(path):
         return re.sub(r"/\*.*?\*/|//[^\n]*", "", read(path), flags=re.S)
 
     header = code("Core/Inc/main.h")
+    i2c = code("Core/Src/i2c.c")
+    for field, value in (("ClockSpeed", "400000"), ("DutyCycle", "I2C_DUTYCYCLE_2")):
+        require(re.findall(rf"\bhi2c1\.Init\.{field}\s*=\s*([^;]+);", i2c) == [value],
+                f"i2c.c needs hi2c1.Init.{field} = {value}")
+    require(re.search(r"\bGPIO_InitStruct\.Mode\s*=\s*GPIO_MODE_AF_OD\s*;", i2c),
+            "i2c.c needs alternate-function open-drain GPIO")
     require(re.search(r"\bhpcd_USB_FS\.Init\.speed\s*=\s*PCD_SPEED_FULL\s*;",
                       code("USB_DEVICE/Target/usbd_conf.c")),
             "CDC RX buffer requires full-speed USB")
