@@ -24,7 +24,31 @@ static void draw_sun(uint8_t percent)
     }
 }
 
-void UIBrightness_Draw(uint8_t percent, bool applied)
+void UIBrightness_MoveBar(Motion *motion, uint8_t from, uint8_t to, uint32_t now)
+{
+    int32_t start = Motion_IsActive(motion) ? Motion_Update(motion, now) : 16 * from;
+    Motion_Start(motion, start, 16 * to, now, 120, MOTION_EASE_OUT_CUBIC, 0);
+}
+
+void UIBrightness_DrawBar(uint16_t bar)
+{
+    UI_DrawProgressBar(7, 44, 114, 9, 0, 1600, bar);
+}
+
+void UIBrightness_Roll(uint8_t from, uint8_t to, uint32_t age)
+{
+    OLED_FillRectangle(48, 16, 54, 21, OLED_BLACK);
+    if (age >= 120 || from == to) {
+        UI_DrawBrightnessDigits(to, 16);
+    } else {
+        int travel = (int)(age * 21 / 120);
+        int direction = to > from ? -1 : 1;
+        UI_DrawBrightnessDigits(from, (int16_t)(16 + direction * travel));
+        UI_DrawBrightnessDigits(to, (int16_t)(16 + direction * (travel - 21)));
+    }
+}
+
+void UIBrightness_DrawFrame(uint8_t percent, bool applied, uint16_t bar)
 {
     if (percent < 5) percent = 5;
     if (percent > 100) percent = 100;
@@ -32,7 +56,12 @@ void UIBrightness_Draw(uint8_t percent, bool applied)
     OLED_DrawString(34, 2, "BRIGHTNESS", OLED_WHITE);
     draw_sun(percent);
     UI_DrawLargeNumber(percent, true, 120, 16);
-    UI_DrawProgressBar(7, 44, 114, 9, 0, 100, percent);
+    UIBrightness_DrawBar(bar);
     OLED_DrawString(applied ? 7 : 31, 56,
                     applied ? "OK Save  Hold Back" : "Applying...", OLED_WHITE);
+}
+
+void UIBrightness_Draw(uint8_t percent, bool applied)
+{
+    UIBrightness_DrawFrame(percent, applied, (uint16_t)(16 * (percent < 5 ? 5 : percent)));
 }

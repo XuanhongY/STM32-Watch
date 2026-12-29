@@ -234,6 +234,10 @@ static void display_failed(void)
 
 static HAL_StatusTypeDef flush_menu_regions(uint8_t regions)
 {
+    if (regions == WATCH_FRAME_BRIGHTNESS_BAR) {
+        HAL_StatusTypeDef result = OLED_UpdateArea(48, 16, 54, 21);
+        return result == HAL_OK ? OLED_UpdateArea(7, 44, 114, 9) : result;
+    }
     /* Disjoint SH1106 pages. The worst case sends 812 vs 1112 wire bytes. */
     HAL_StatusTypeDef status = HAL_OK;
     if (regions & WATCH_FRAME_MENU_ICONS) {
@@ -244,6 +248,8 @@ static HAL_StatusTypeDef flush_menu_regions(uint8_t regions)
         status = OLED_UpdateArea(40, 40, 48, 16);
     if (status == HAL_OK && (regions & WATCH_FRAME_MENU_PILL))
         status = OLED_UpdateArea(26, 56, 76, 8);
+    if (status == HAL_OK && (regions & WATCH_FRAME_MENU_STAR))
+        status = OLED_UpdateArea(88, 6, 5, regions & WATCH_FRAME_MENU_ICONS ? 2 : 5);
     return status;
 }
 
@@ -255,7 +261,8 @@ static void flush_page(void)
 #endif
     HAL_StatusTypeDef status = regions ? flush_menu_regions(regions) : OLED_Update();
 #ifdef WATCH_UI_TIMING
-    if (regions) OLED_TimingRecord(&watch_ui_timing.menu_transfer, started, status == HAL_OK);
+    if (regions && regions != WATCH_FRAME_BRIGHTNESS_BAR)
+        OLED_TimingRecord(&watch_ui_timing.menu_transfer, started, status == HAL_OK);
     finish_page_switch(status == HAL_OK);
 #endif
     if (status == HAL_OK) {

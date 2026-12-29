@@ -494,3 +494,17 @@ python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.
 ~~~
 
 用户确认页面过渡动画实板验收通过。实际绘制耗时、帧率及按键响应仍待测。复测时往返表盘、一级菜单、Settings/System 与支持的子页，检查方向、残影、终帧及滑动中输入。另核对熄屏唤醒及 Gallery、Reset Settings 和日期错误页的直接切换。诊断字段为 watch_ui_timing.slide_draw、slide_missed_frames 与 full_flush。
+
+## Phase 4.6 · Brightness 与星光微动画
+
+亮度对比度仍随按键立即应用。进度条沿用 30 FPS 的绝对时间调度，以 EaseOutCubic 在 120 ms 内到达新值，连按或反向时从当时的插值位置重定向。数字在同一时间窗口按增减方向垂直滚动，百分号固定。数字中途重定向时从更接近中心的数值继续。保存、取消、离开页面和熄屏会终止动画，唤醒直接显示当前值。
+
+一级菜单静置约 3 秒后，右上角星光缩小、熄灭、恢复。每次状态变化仅刷新星光覆盖的 5×5 像素区域，SH1106 按实际涉及的两页传输。导航、离开页面或熄屏会打断闪烁。星光更新不延长空闲熄屏倒计时。
+
+Host Debug 262/262，含像素终帧、滚动裁剪、连续反向、取消恢复、熄屏、局刷及持久化隔离。固件 Debug/Release 和静态分析通过。相对 Phase 4.5，Debug 增加 780 B Flash 和 40 B SRAM，Release 增加 760 B Flash 和 32 B SRAM。Flash 余量分别为 2536 B 和 10264 B。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase46-preview --micro
+~~~
+
+用户确认微动画实板功能验收通过。复测时，在 Brightness 中点按、连按及反向调节，确认对比度立即响应，条形和数字随后收敛且百分号不动。分别执行长按取消及短按保存，返回设置后核对值，重启检查已确认值。配置 5 秒熄屏并在编辑页等到熄屏，按键唤醒后应看到同一编辑值。一级菜单静置观察星光变化，连续移动时检查无残影，继续静置确认自动熄屏未被推迟。精确帧率及 I2C 时序仍待实测。

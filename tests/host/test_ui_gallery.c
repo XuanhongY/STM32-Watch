@@ -6,6 +6,7 @@
 #include "UIWidgets.h"
 #include "UISystem.h"
 #include "UIPageSlide.h"
+#include "UIBrightness.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -316,6 +317,38 @@ int main(int argc, char **argv)
         }
         break;
     }
+    case 13: {
+        Motion bar = {0};
+        UIBrightness_MoveBar(&bar, 95, 100, 0);
+        int32_t mid = Motion_Update(&bar, 40);
+        CHECK(mid > 1520 && mid < 1600);
+        UIBrightness_MoveBar(&bar, 100, 95, 40);
+        CHECK(Motion_GetValue(&bar) == mid);
+        UIBrightness_Draw(95, true);
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        UIBrightness_DrawFrame(95, true, (uint16_t)mid);
+        UIBrightness_Roll(100, 95, 60);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) != 0);
+        UIBrightness_DrawBar((uint16_t)Motion_Update(&bar, 160));
+        UIBrightness_Roll(100, 95, 120);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        break;
+    }
+    case 14:
+        CHECK(UIMainMenu_Draw(&cursor));
+        memcpy(blank, oled_pixel_store.pages, sizeof blank);
+        CHECK(UIMainMenu_StarPhase(2999) == 0 && UIMainMenu_StarPhase(3240) == 0);
+        for (uint32_t age = 3000; age <= 3120; age += 120) {
+            UIMainMenu_DrawStar(UIMainMenu_StarPhase(age));
+            CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) != 0);
+            for (unsigned page = 0; page < OLED_PAGE_NUM; ++page)
+                for (unsigned x = 0; x < OLED_WIDTH; ++x)
+                    if (page > 1 || x < 88 || x > 92)
+                        CHECK(blank[page][x] == oled_pixel_store.pages[page][x]);
+        }
+        UIMainMenu_DrawStar(0);
+        CHECK(memcmp(blank, oled_pixel_store.pages, sizeof blank) == 0);
+        break;
     default: return 1;
     }
 

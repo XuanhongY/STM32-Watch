@@ -6,6 +6,9 @@
 #include "Motion.h"
 
 enum { UI_MENU_DURATION_MS = 220, UI_MENU_FPS = 30 };
+enum { UI_STAR_CYCLE_MS = 3240 };
+uint8_t UIMainMenu_StarPhase(uint32_t age);
+void UIMainMenu_DrawStar(uint8_t phase);
 
 typedef struct {
     Motion slide;

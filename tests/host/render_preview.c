@@ -273,6 +273,38 @@ static bool export_page_slide(const char *directory, const char *scene)
     return true;
 }
 
+static bool export_micro(const char *directory, bool star)
+{
+    Motion bar = {0};
+    MenuCursor cursor = {0};
+    uint8_t from = 45, target = 45;
+    for (unsigned frame = 0; frame <= 18; ++frame) {
+        uint32_t now = frame * 1000U / 30U;
+        if (star) {
+            UIMainMenu_Draw(&cursor);
+            UIMainMenu_DrawStar(UIMainMenu_StarPhase(2900U + now));
+        } else {
+            uint8_t next = frame == 3 ? 55 : frame == 5 ? 65 : frame == 7 ? 50 : target;
+            if (next != target) {
+                if (!Motion_IsActive(&bar) || now - bar.start_ms >= 60) from = target;
+                UIBrightness_MoveBar(&bar, target, next, now);
+                target = next;
+            }
+            if (Motion_IsActive(&bar)) {
+                uint16_t value = (uint16_t)Motion_Update(&bar, now);
+                UIBrightness_DrawFrame(target, true, value);
+                UIBrightness_Roll(from, target, now - bar.start_ms);
+            } else {
+                UIBrightness_Draw(target, true);
+            }
+        }
+        char name[16];
+        int n = snprintf(name, sizeof name, "%04lu", (unsigned long)now);
+        if (n < 0 || (size_t)n >= sizeof name || !export_frame(directory, name)) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -340,6 +372,8 @@ int main(int argc, char **argv)
         return export_list_motion(argv[1], (unsigned)atoi(argv[3])) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 4 && strcmp(argv[2], "--page-slide") == 0)
         return export_page_slide(argv[1], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 4 && strcmp(argv[2], "--micro") == 0)
+        return export_micro(argv[1], strcmp(argv[3], "starlight") == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
     if (argc == 3 && strcmp(argv[2], "--placeholder") == 0) {
         const MenuCursor cursor = {2, 0};
         return UIMainMenu_DrawPlaceholder(&cursor) && export_frame(argv[1], "placeholder-games")

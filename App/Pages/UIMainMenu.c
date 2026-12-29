@@ -50,6 +50,18 @@ static void draw_stars(void)
     UIDecoration_Draw(UI_DECOR_DOT, 31, 33, false);
 }
 
+uint8_t UIMainMenu_StarPhase(uint32_t age)
+{
+    return age < 3000 || age >= UI_STAR_CYCLE_MS ? 0 : age < 3120 ? 1 : 2;
+}
+
+void UIMainMenu_DrawStar(uint8_t phase)
+{
+    OLED_FillRectangle(88, 6, 5, 5, OLED_BLACK);
+    if (phase == 0) UIDecoration_Draw(UI_DECOR_STAR_MEDIUM, 88, 6, false);
+    if (phase == 1) UIDecoration_Draw(UI_DECOR_STAR_SMALL, 89, 7, false);
+}
+
 static bool draw(const MenuCursor *cursor, const MenuLayout *layout)
 {
     const MenuItem *item = MenuModel_Current(&menu, cursor);

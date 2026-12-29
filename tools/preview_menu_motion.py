@@ -14,7 +14,8 @@ def render_gif(renderer, output, fps, use_list, scene=None):
         mode = "--list-motion" if use_list else "--menu-motion"
         name = "list" if use_list else "menu"
         if scene:
-            subprocess.run([str(renderer), work, "--page-slide", scene], check=True)
+            option = "--micro" if scene in ("brightness", "starlight") else "--page-slide"
+            subprocess.run([str(renderer), work, option, scene], check=True)
             name = scene
         else:
             subprocess.run([str(renderer), work, mode, str(fps)], check=True)
@@ -30,7 +31,8 @@ def render_gif(renderer, output, fps, use_list, scene=None):
             frame = Image.new("RGB", (544, 322), "#182130")
             frame.paste(screen.convert("RGB"), (16, 46))
             draw = ImageDraw.Draw(frame)
-            title = "PixelSoft Page Slide" if scene else "PixelSoft List Motion" if use_list else "PixelSoft Motion"
+            title = (f"PixelSoft  /  {scene}" if scene else
+                     "PixelSoft List Motion" if use_list else "PixelSoft Motion")
             draw.text((16, 12), title, font=font, fill="#edf2fc")
             draw.text((528, 12), f"{fps} FPS  /  {ms:04d} ms", font=font, anchor="ra", fill="#b2c1d9")
             images.append(frame)
@@ -45,9 +47,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="Preview the Settings list")
     mode.add_argument("--slides", action="store_true", help="Preview the three page-slide routes")
+    mode.add_argument("--micro", action="store_true", help="Preview Brightness and starlight")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.slides:
+    if args.micro:
+        for scene in ("brightness", "starlight"):
+            render_gif(args.renderer.resolve(), args.output, 30, False, scene)
+    elif args.slides:
         for scene in ("face-menu", "menu-settings", "settings-brightness"):
             render_gif(args.renderer.resolve(), args.output, 30, False, scene)
     else:

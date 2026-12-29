@@ -37,6 +37,7 @@ static void settings_event(const void *event);
 static bool settings_render(void);
 static bool settings_detail_render(void);
 static void brightness_enter(void);
+static void brightness_exit(void);
 static void brightness_event(const void *event);
 static bool brightness_render(void);
 static void screen_off_enter(void);
@@ -68,7 +69,7 @@ static const Page settings = {.enter = menu_enter, .exit = list_exit, .event = s
                               .render = settings_render};
 static const Page settings_detail = {.enter = menu_enter, .event = placeholder_event,
                                      .render = settings_detail_render};
-static const Page brightness = {.enter = brightness_enter, .event = brightness_event,
+static const Page brightness = {.enter = brightness_enter, .exit = brightness_exit, .event = brightness_event,
                                 .render = brightness_render};
 static const Page screen_off = {.enter = screen_off_enter, .event = screen_off_event,
                                  .render = screen_off_render};
@@ -85,6 +86,10 @@ static bool menu_moving;
 static UIListMotion list_motion;
 static bool list_moving;
 static UIPageSlide page_slide;
+static Motion brightness_bar;
+static uint8_t roll_from;
+static uint32_t star_epoch;
+static uint8_t star_phase;
 static bool frame_ready;
 static uint8_t frame_regions;
 static MenuCursor settings_cursor;
@@ -125,6 +130,7 @@ void WatchPages_StopMenuMotion(void)
     Motion_Finish(&menu_motion.slide);
     list_exit();
     Motion_Finish(&page_slide.position);
+    brightness_exit();
     frame_ready = false;
     const Page *current = PageManager_Current(&pages);
     if (current == &menu || current == &settings || current == &system_page) dirty = true;
@@ -200,9 +206,11 @@ static void menu_event(const void *event)
 
 uint32_t WatchPages_MenuWait(uint32_t now, uint32_t limit_ms)
 {
-    if (!menu_moving && !list_moving && !WatchPages_Sliding()) return limit_ms;
+    if (!menu_moving && !list_moving && !WatchPages_Sliding() && !Motion_IsActive(&brightness_bar))
+        return limit_ms;
     const Motion *segment = WatchPages_Sliding() ? &page_slide.position :
-                            list_moving ? &list_motion.progress : &menu_motion.slide;
+                            list_moving ? &list_motion.progress :
+                            menu_moving ? &menu_motion.slide : &brightness_bar;
     uint32_t age = now - segment->start_ms;
     if (age >= segment->duration_ms) return 0;
     uint32_t until_end = segment->duration_ms - age;
@@ -214,14 +222,14 @@ uint32_t WatchPages_MenuWait(uint32_t now, uint32_t limit_ms)
     return wait < limit_ms ? wait : limit_ms;
 }
 
-typedef enum { FRAME_MENU, FRAME_LIST, FRAME_SLIDE } FrameKind;
+typedef enum { FRAME_MENU, FRAME_LIST, FRAME_SLIDE, FRAME_BAR } FrameKind;
 
 static void advance_menu_slot(uint32_t now, FrameKind kind)
 {
     uint32_t elapsed = now - menu_epoch;
     uint32_t slot = elapsed / 1000U * UI_MENU_FPS + elapsed % 1000U * UI_MENU_FPS / 1000U;
 #ifdef WATCH_UI_TIMING
-    if (slot > menu_next_slot) {
+    if (kind != FRAME_BAR && slot > menu_next_slot) {
         volatile uint32_t *missed = kind == FRAME_SLIDE ? &watch_ui_timing.slide_missed_frames :
                                     kind == FRAME_LIST ? &watch_ui_timing.list_missed_frames :
                                                          &watch_ui_timing.menu_missed_frames;
@@ -236,7 +244,19 @@ static void advance_menu_slot(uint32_t now, FrameKind kind)
 static bool menu_render(void)
 {
     uint32_t now = HAL_GetTick();
-    if (!dirty && (!menu_moving || WatchPages_MenuWait(now, 100U))) return false;
+    if (!dirty) {
+        if (!menu_moving) {
+            uint32_t age = now - star_epoch;
+            uint8_t phase = UIMainMenu_StarPhase(age);
+            if (age >= UI_STAR_CYCLE_MS) star_epoch = now;
+            if (phase == star_phase) return false;
+            star_phase = phase;
+            UIMainMenu_DrawStar(phase);
+            frame_regions = WATCH_FRAME_MENU_STAR;
+            return true;
+        }
+        if (WatchPages_MenuWait(now, 100U)) return false;
+    }
     bool flush = true;
 #ifdef WATCH_UI_TIMING
     uint32_t start = OLED_TimingNow();
@@ -249,6 +269,7 @@ static bool menu_render(void)
             if (pose.label != menu_previous.label) frame_regions |= WATCH_FRAME_MENU_LABEL;
             if (pose.label != menu_previous.label || pose.pill != menu_previous.pill)
                 frame_regions |= WATCH_FRAME_MENU_PILL;
+            if (star_phase) frame_regions |= WATCH_FRAME_MENU_STAR;
             flush = frame_regions != 0;
         }
         menu_previous = pose;
@@ -258,6 +279,8 @@ static bool menu_render(void)
         if (!UIMainMenu_Draw(&menu_cursor)) return false;
         menu_previous = UIMainMenu_StaticPose(&menu_cursor);
     }
+    star_phase = 0;
+    star_epoch = now;
 #ifdef WATCH_UI_TIMING
     OLED_TimingRecord(&watch_ui_timing.menu_draw, start, true);
 #endif
@@ -535,6 +558,8 @@ static void brightness_enter(void)
     dirty = true;
 }
 
+static void brightness_exit(void) { Motion_Finish(&brightness_bar); }
+
 static void brightness_event(const void *event)
 {
     const KeyEvent_t *key = event;
@@ -551,9 +576,23 @@ static void brightness_event(const void *event)
             PageManager_Pop(&pages);
         }
     } else if (short_press(key) || action == UI_EVENT_PREV_REPEAT || action == UI_EVENT_NEXT_REPEAT) {
+        uint8_t from = WatchPages_BrightnessTarget();
         bool changed = key->key_id == KEY_ID_UP ? ValueEditor_Increase(&brightness_editor) :
                        key->key_id == KEY_ID_DOWN ? ValueEditor_Decrease(&brightness_editor) : false;
-        if (changed) { contrast_applied = false; dirty = true; }
+        if (changed) {
+            if (!WatchPages_Sliding()) {
+                uint32_t now = HAL_GetTick();
+                if (!Motion_IsActive(&brightness_bar) || now - brightness_bar.start_ms >= 60)
+                    roll_from = from;
+                if (!Motion_IsActive(&brightness_bar)) {
+                    menu_epoch = now;
+                    menu_next_slot = 0;
+                }
+                UIBrightness_MoveBar(&brightness_bar, from, WatchPages_BrightnessTarget(), now);
+            }
+            contrast_applied = false;
+            dirty = true;
+        }
     }
 }
 
@@ -573,8 +612,18 @@ void WatchPages_ContrastResult(bool applied)
 
 static bool brightness_render(void)
 {
-    if (!dirty) return false;
-    UIBrightness_Draw(WatchPages_BrightnessTarget(), contrast_applied);
+    uint32_t now = HAL_GetTick();
+    bool moving = Motion_IsActive(&brightness_bar);
+    if (!dirty && (!moving || WatchPages_MenuWait(now, 100U))) return false;
+    uint8_t target = WatchPages_BrightnessTarget();
+    uint16_t bar = (uint16_t)(moving ? Motion_Update(&brightness_bar, now) : 16 * target);
+    if (moving) advance_menu_slot(now, FRAME_BAR);
+    if (dirty) UIBrightness_DrawFrame(target, contrast_applied, bar);
+    else {
+        UIBrightness_DrawBar(bar);
+        frame_regions = WATCH_FRAME_BRIGHTNESS_BAR;
+    }
+    if (moving) UIBrightness_Roll(roll_from, target, now - brightness_bar.start_ms);
     dirty = false;
     return true;
 }
@@ -706,6 +755,7 @@ void WatchPages_Init(void)
     menu_moving = false;
     list_moving = false;
     page_slide = (UIPageSlide){0};
+    brightness_exit();
     frame_ready = false;
     MenuModel_Init(&settings_menu, &settings_cursor);
     MenuModel_Init(&system_menu, &system_cursor);
