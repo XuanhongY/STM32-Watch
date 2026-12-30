@@ -66,7 +66,8 @@ def main() -> None:
     mode.add_argument("--brightness", action="store_true", help="Export five PixelSoft brightness frames")
     mode.add_argument("--screen-off", action="store_true", help="Export four Screen Off frames")
     mode.add_argument("--date-time", action="store_true", help="Export seven Date & Time frames")
-    mode.add_argument("--system", action="store_true", help="Export the System menu and details")
+    mode.add_argument("--about", action="store_true", help="Export the About menu and details")
+    mode.add_argument("--product-menu", action="store_true", help="Export the carousel, Pet, Settings and About")
     mode.add_argument("--reset", action="store_true", help="Export reset dialog states")
     args = parser.parse_args()
     if not 2 <= args.scale <= 12:
@@ -82,8 +83,10 @@ def main() -> None:
         command.append("--screen-off")
     if args.date_time:
         command.append("--date-time")
-    if args.system:
-        command.append("--system")
+    if args.about:
+        command.append("--about")
+    if args.product_menu:
+        command.append("--product-menu")
     if args.reset:
         command.append("--reset")
     subprocess.run(command, check=True)
@@ -99,10 +102,32 @@ def main() -> None:
         write_png(args.output / "reset-overview.png", scale_rows(contact_sheet(frames, 2), args.scale))
         return
 
-    if args.system:
-        names = ("system-list", "device", "memory", "heap", "stack", "storage", "version")
+    if args.product_menu:
+        menu = [path.stem for path in sorted(args.output.glob("menu-b-*.bin"))]
+        if len(menu) != 6:
+            raise ValueError("Expected six carousel frames")
+        for name, names, columns in (
+            ("carousel", menu, 3),
+            ("settings-about", ("settings-top", "settings-about", "about-list",
+                                "device-version", "memory", "storage", "heap", "stack"), 3),
+        ):
+            frames = [export_frame(frame) for frame in names]
+            write_png(args.output / f"{name}-overview.png", scale_rows(contact_sheet(frames, columns), args.scale))
+        export_frame("pet-icons")
+        candidates = args.output / "golden-candidates"
+        candidates.mkdir(exist_ok=True)
+        for index in (0, 3, 4, 5):
+            name = menu[index]
+            raw = (args.output / f"{name}.bin").read_bytes()
+            (candidates / f"{name}.sh1106").write_bytes(raw)
+            write_png(candidates / f"{name}.png", decode(raw))
+        print(args.output.resolve())
+        return
+
+    if args.about:
+        names = ("about-list", "device-version", "memory", "heap", "stack", "storage")
         frames = [export_frame(name) for name in names]
-        write_png(args.output / "system-overview.png", scale_rows(contact_sheet(frames, 3), args.scale))
+        write_png(args.output / "about-overview.png", scale_rows(contact_sheet(frames, 3), args.scale))
         print(args.output.resolve())
         return
 

@@ -100,6 +100,22 @@ void UI_DrawListItem(int16_t y, const char *label, bool selected)
                       label[i], selected ? OLED_BLACK : OLED_WHITE);
 }
 
+void UI_InvertListSelection(int16_t y)
+{
+    /* Disjoint spans match the radius-4 filled rectangle used by list items. */
+    static const uint8_t inset[] = {3, 1, 1, 0};
+    _Static_assert(UI_ROW_RADIUS == 4 && UI_ROW_HEIGHT == 16, "List selection mask geometry");
+    enum { ROW_WIDTH = OLED_WIDTH - 2 * UI_PAGE_MARGIN };
+    for (int16_t row = 0; row < UI_ROW_RADIUS; ++row) {
+        int16_t x = (int16_t)(UI_PAGE_MARGIN + inset[row]);
+        int16_t width = (int16_t)(ROW_WIDTH - 2 * inset[row]);
+        OLED_InvertArea(x, (int16_t)(y + row), width, 1);
+        OLED_InvertArea(x, (int16_t)(y + UI_ROW_HEIGHT - 1 - row), width, 1);
+    }
+    OLED_InvertArea(UI_PAGE_MARGIN, (int16_t)(y + UI_ROW_RADIUS),
+                    ROW_WIDTH, UI_ROW_HEIGHT - 2 * UI_ROW_RADIUS);
+}
+
 void UI_DrawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
                         int32_t minimum, int32_t maximum, int32_t value)
 {
@@ -134,7 +150,7 @@ static const uint8_t glyphs[][5] = {
     {0x63, 0x13, 0x08, 0x64, 0x63},
 };
 
-void UI_DrawLargeNumber(uint8_t value, bool percent_suffix, int16_t right, int16_t top)
+static void large_number(uint8_t value, bool percent_suffix, int16_t right, int16_t top, bool clip)
 {
     enum { SCALE = 3, PITCH = 18 };
     uint8_t digits[4];
@@ -148,9 +164,26 @@ void UI_DrawLargeNumber(uint8_t value, bool percent_suffix, int16_t right, int16
         for (int col = 0; col < 5; ++col) {
             uint8_t bits = glyphs[digits[i]][col];
             for (int row = 0; row < 7; ++row)
-                if (bits & (1U << row))
-                    OLED_FillRectangle((int16_t)(x + col * SCALE), (int16_t)(top + row * SCALE),
-                                       SCALE, SCALE, OLED_WHITE);
+                if (bits & (1U << row)) {
+                    int16_t y = (int16_t)(top + row * SCALE);
+                    int16_t end = (int16_t)(y + SCALE);
+                    if (clip) {
+                        if (y < 16) y = 16;
+                        if (end > 37) end = 37;
+                    }
+                    if (end > y) OLED_FillRectangle((int16_t)(x + col * SCALE), y,
+                                                      SCALE, (int16_t)(end - y), OLED_WHITE);
+                }
         }
     }
+}
+
+void UI_DrawLargeNumber(uint8_t value, bool percent_suffix, int16_t right, int16_t top)
+{
+    large_number(value, percent_suffix, right, top, false);
+}
+
+void UI_DrawBrightnessDigits(uint8_t value, int16_t top)
+{
+    large_number(value, false, 102, top, true);
 }

@@ -37,7 +37,7 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 
 ## Phase 5 本地回归
 
-从 [BUTTON.md 第 17 节](BUTTON.md) 的独立宿主入口分别构建 Debug 和 Release。[test_input.c](../tests/host/test_input.c) 使用真实 KeyInput、BSP_Key、Button、WatchApp。有限脚本替代 GPIO、时钟、队列收发、任务创建、RTC、显示和日志，扫描任务在测试设定的最后一次延时退出。没有模拟内核抢占、优先级反转、真实 HAL 或 CDC 传输。
+从 [BUTTON.md 第 17 节](BUTTON.md) 的独立宿主入口分别构建 Debug 和 Release。[test_input.c](../tests/host/test_input.c) 使用真实 KeyInput、BSP_Key、Button、WatchApp。有限脚本替代 GPIO、时钟、队列收发、任务创建、RTC 和显示，扫描任务在测试设定的最后一次延时退出。没有模拟内核抢占、优先级反转或真实 HAL。
 
 | INPUT 编号 | 判据 |
 |---|---|
@@ -45,10 +45,10 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 |004～007|24 槽时限流、23 槽仍收纯 REPEAT，31 槽保留关键事件，满载三键丢弃均计数|
 |008|模拟丢失 RELEASE，排完旧消息，再无新边沿时仍以 SYNC 清除持键状态|
 |009～010|跨回绕延迟 10 ms，115 ms 扫描间隔后重新定相且不补扫|
-|011～012|RTC 失败跨回绕后 4999 / 5000 ms 边界，连续来键跨回绕仍按期结束 2000 / 100 tick 等待|
+|011～012|RTC 失败跨回绕后 4999 / 5000 ms 边界，连续来键跨回绕仍按期结束 启动与运行各 100 tick 等待|
 |013～014|队列、任务分别返回创建失败，记录故障，原表盘继续|
 |015～016|UP / DOWN 连发，PA7 的 OK 在确认按下后 800 ms 产生 LONG 且不连发，OLED 999 / 1000 ms 重试边界，模拟栈和堆采样|
-|017～018|混合掩码不归为纯 REPEAT，日志全部丢弃仍排完队列|
+|017～018|混合掩码不归为纯 REPEAT，排完队列并跟踪按下和释放|
 |019～020|模拟写屏失败后下帧全刷、设备耗时统计，连发期间暂停 1 s 后只报一次|
 
 初轮占位实现 Debug 62 项中 15 项失败，RTC 重试路径已存在。集成后两套各 62/62。补测时混合掩码判定和设备耗时两项先失败，最终 MSVC Debug、Release 各 66/66。日志位于 build/button-Debug/p5-{red,green,limits-red,refactor}.log、build/button-Release/p5-{green,refactor}.log。ARM 本地两套均链接通过且静态分析 13/13。另用 CubeMX 6.16.1 在隔离副本完整生成，保留 WatchApp_Wait 入口并通过两套固件构建，资源见 BUTTON.md 第 15 节。未烧录，未运行本阶段云端工作流。
@@ -64,7 +64,7 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 | event_generated、event_enqueued、repeat_dropped、critical_dropped | 按非空消息计数，生成数等于入队数加两类丢弃数（模 2³²） |
 | event_consumed、sync_enqueued、sync_consumed | 普通和同步消息分别统计，排空后各自入队等于出队 |
 | queue_high_watermark、app_pressed_mask | 历史最大槽数、消费端最近确认位图，三键松开且同步后应为 0 |
-| max_event_latency_ms、max_device_step_ms | 从采样到接收的最大 tick 差（含同步消息），以及设备步骤最大耗时；均非端到端 USB 延迟 |
+| max_event_latency_ms、max_device_step_ms | 从采样到接收的最大 tick 差（含同步消息），以及设备步骤最大耗时 |
 | key_stack_min_words、app_stack_min_words | 每 100 轮扫描及每隔至少 1 秒的设备步骤分别采样本任务栈历史最小剩余元素。首次采样前 0 无意义 |
 | heap_free_bytes、heap_min_bytes | 最近采样的 heap_4 可用字节及启动以来最低可用字节 |
 
@@ -72,10 +72,10 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 
 ### Phase 5 真实硬件验收（全部待执行）
 
-1. H5-01 经授权烧录后在 RTOS 视图核对 defaultTask 24、KeyScanTask 25、启动无故障。在上电时按住 UP，确认初始等待内已消费且无 2 秒积压。USB 枚举前可能没有日志。
+1. H5-01 经授权烧录后在 RTOS 视图核对 defaultTask 24、KeyScanTask 25、启动无故障。在上电时按住 UP，确认初始等待期仍消费按键，进入表盘时无事件误触。
 2. H5-02 三键分别短按和长按。检查 PRESS=1，SHORT|RELEASE=6，LONG=8，普通 RELEASE=2，边界 LONG|RELEASE=10。UP、DOWN 长按后约 150 ms 一次 REPEAT=16，OK 无连发。多键交错释放后 held 归零。
 3. H5-03 连续按键覆盖跨分钟全刷、秒位局刷和 RTC 复位恢复。观察最大间隔、最大设备耗时、事件延迟和队列水位。正常负载初始目标为扫描间隔不超过 20 ms，critical_dropped 为 0，表盘持续更新。
-4. H5-04 在可控故障条件下检查 OLED 离线和恢复、RTC 故障 5 秒重试。等待期间仍能采样和消费。同步 HAL 操作可能积压消息。禁止为测试复位备份域。USB 拔出或 BUSY 期间比较日志丢弃与按键计数。
+4. H5-04 在可控故障条件下检查 OLED 离线和恢复、RTC 故障 5 秒重试。等待期间仍能采样和消费。同步 HAL 操作可能积压消息。禁止为测试复位备份域。
 5. H5-05 在独立测试构建中只暂停消费者，保持扫描任务运行。长按 UP 和 DOWN 使 REPEAT 触及限流阈值，再交替按放填满。验证关键丢弃增加，恢复消费后 SYNC 生效、旧事件顺序保持、无卡键。全核断点不能模拟单任务阻塞。
 6. H5-06 正常和故障压力下各记录至少 10 分钟，记录固件版本、两任务栈余量、最低 Heap、队列水位、最大延迟、超期轮数、丢弃和有无异常复位。对比前后快照后再决定栈和容量。不把停止调试造成的时序变化当正常峰值。
 
@@ -107,7 +107,7 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 |全按下|0x0000|0x0000|
 
 4. 用万用表直流电压档对 GND 测量各脚，松开接近板上 VDD，按下接近 0 V。结合配置位确认上拉，连续观察空闲 30 秒并重复按放，稳定时不得随机翻转。若空闲不稳，检查地线、触点和复用配置，可用示波器检查瞬态。单次读高不能证明未悬空。
-5. 确认 RTC 秒位继续更新、OLED 正常刷新、USB CDC 可枚举，复位后按原有 RTC 用例回归。记录板号、固件版本、各位读数和电压。下次 CubeMX 再生成后核对 RTC HAL 四文件、按键宏与上拉，再跑双配置构建和测试。
+5. 确认 RTC 秒位继续更新、OLED 正常刷新，复位后按原有 RTC 用例回归。记录板号、固件版本、各位读数和电压。下次 CubeMX 再生成后核对 RTC HAL 四文件、按键宏与上拉，再跑双配置构建和测试。
 
 ## Phase 4 CubeMX 隔离再生成
 
@@ -122,9 +122,9 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 
 ## WatchApp 迁移回归
 
-- 启动时核对 USB 初始化仅一次，随后 WatchApp_Init 调用 Log_Init 和 KeyInput_Start。首次 Step 返回 2000，等待前不触发 OLED 或 RTC 初始化。
+- 启动时核对 defaultTask 直接调用 WatchApp_Init 并启动 KeyInput。首次 Step 返回 100 tick 外设上电等待，等待前不触发 OLED 或 RTC 初始化。
 - 当前 1000 Hz 配置下，第二轮初始化 OLED、RTC，LSE 启动期间允许多轮 HAL_BUSY，就绪后尝试首帧。正常 Step 返回 100。D5 注入第二页数据超时，下一轮即使时间未变化也必须全刷。
-- 模拟 RTC 读取失败，保持每轮返回 100，累计 4999 ms 不重试，达到 5000 ms 再初始化。连续初始化失败时不重复写已成功显示的错误画面或刷日志。初始化失败的当轮不读时间。恢复时不重复初始化 OLED，首次有效快照全刷。实际 LSE 和备份域行为另按 R2、H1 验收。
+- 模拟 RTC 读取失败，保持每轮返回 100，累计 4999 ms 不重试，达到 5000 ms 再初始化。连续初始化失败时不重复写已成功显示的错误画面。初始化失败的当轮不读时间。恢复时不重复初始化 OLED，首次有效快照全刷。实际 LSE 和备份域行为另按 R2、H1 验收。
 
 ## 第一批主机测试
 
@@ -159,7 +159,7 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 | R2 | 在测试板模拟 LSE 不可用后恢复 | OLED 可用时显示 RTC/LSE ERROR，约 5 秒重试。恢复后全刷，非 LSE 已配置时钟源不得被自动清除 |
 | H1 | 设置已知时间，正常复位并保持备份供电 | 时间继续前进，未回退到编译时间。记录复位前后读数 |
 | H2 | 通过测试替身模拟首次 OLED 探测失败，再恢复 ACK | 首次及后续探测失败后间隔至少 1 秒，离线期间 RTC 仍采样，恢复后全刷 |
-| H3 | USB 枚举后高速输出带序号日志并暂停主机读取 | 无半行拼接或缓冲覆盖，丢弃可统计，表盘继续走时。同时执行 USB Reset、拔插和重新枚举，观察 Log_GetDroppedCount 及是否出现异常 |
+| H3（历史，v0.5.0 及以前） | USB 枚举后高速输出带序号日志并暂停主机读取 | 无半行拼接或缓冲覆盖，丢弃可统计，表盘继续走时。同时执行 USB Reset、拔插和重新枚举，观察 Log_GetDroppedCount 及是否出现异常 |
 | H4 | 连续观察跨分钟显示并抓取 I2C | 每次变秒符合 D3，跨分钟符合 D1 的传输量。方向、边框、数字残影通过实屏确认 |
 
 ## 故障注入补充用例
@@ -167,7 +167,7 @@ CubeMX 6.16.1 对候选提交 `98cad1c` 的隔离副本执行再生成并返回 
 - RTC 在正常采样后清掉模拟 LSERDY，预期立刻报错。另保持 LSERDY 但冻结计数 3000 ms，重同步后仍应报告停走，计数前进后恢复。启动等待跨 32 位 tick 回绕仍按超时退出。
 - DR1 清零但保留 LSE 和有效计数，重新初始化不得回写时间。注入 2100 年起点的秒值，显示 SET RTC TIME 一次，等待超过 5 秒不得重新初始化。显式设为 2024-02-29 后应恢复全刷。
 - OLED 首次失败发生在 tick 0xffffff00，经过 999 ms 不重试，1000 ms 允许重试。连续两帧写失败后应离线。RTC 错误画面第一次写入失败时必须再刷，成功后去重。
-- CDC 空句柄和未配置状态分别提交一次，首条成功后连续模拟 1000 次 BUSY，核对在途数据不变。模拟一次提交失败再恢复，预期丢弃总数增加 1003。
+- 历史用例（v0.5.0 及以前）。CDC 空句柄和未配置状态分别提交一次，首条成功后连续模拟 1000 次 BUSY，核对在途数据不变。模拟一次提交失败再恢复，预期丢弃总数增加 1003。
 - 在独立副本中关闭 HAL RTC 宏，将 rtc.c 加入生成驱动列表，核对 rtc.c 和 rtc_ex.c 各编译一次。在 main.c 中模拟 MX_RTC_Init 调用应触发配置失败。真实 CubeMX 再生成后还要复核 PC14/PC15、备份域和 H1。
 
 ## 外置 Flash Phase 1
@@ -243,7 +243,7 @@ python tools/export_oled_preview.py build/ui2b-host-Debug/render_preview.exe bui
 - INPUT-027～029 验证 Watch 冷启动默认、方向键短按、首尾循环、302 次连发、占位页进退、Gallery 位置记忆、静止不刷、RTC 更新隔离、回表盘时间，以及 OLED 超时后重新初始化并重画。导航 Red 定向执行 4 项均失败，Green Debug 173/173。最终 Host Debug、Release 各 179/179。
 - 六个 `GOLDEN-menu-b-*` 用例运行项目 C 渲染器，将当前 1024 B 页显存与 `tests/host/golden/pixelsoft-v1/*.sh1106` 比较。失败输出首个坐标、差异像素数及 actual、expected、diff 三张 PNG。测试只写构建目录中的 golden-results。六份基准为已确认的 Phase 2B 画面，与封存版输出逐字节核对。
 - 更新基准时需单独导出 B 方案，用 PNG 完成人工复审，再显式将对应 `menu-b-*.bin` 复制到同名 `.sh1106` 并审查文件差异。普通 CTest 不提供更新选项。验证时临时在实际 C 渲染路径点亮 (0,0)，Watch 用例报 1 个差异像素。恢复后通过。
-- 运行时诊断通过 `WATCH_UI_TIMING` 控制，默认打开，可用 `-D WATCH_UI_TIMING=OFF` 重配置。暂停目标读取 `watch_ui_timing`。菜单绘制及非表盘 OLED 刷新的计时单位为 HAL tick 毫秒，0 表示未跨毫秒边界或尚无样本。刷新计时包含总线等待和调度，失败次数不计入表盘路径。
+- 运行时诊断通过 `WATCH_UI_TIMING` 控制，默认打开，可用 `-D WATCH_UI_TIMING=OFF` 重配置。Phase 4.0 扩展了 `watch_ui_timing`，各统计项及实板采样步骤见[性能评估](#phase-40--oled-性能评估)。
 - `key_diag.app_stack_min_words` 与 `key_diag.key_stack_min_words` 乘 `sizeof(StackType_t)`（目标为 4 B）得到剩余字节。堆字段本身为字节。queue_high_watermark 由入队端记录，在当前唯一生产者优先级高于消费者的配置下，普通事件用入队前深度加一，SYNC 读入队后深度。记录的是应用侧峰值，不是独立内核水位。critical_dropped 与 repeat_dropped 分别统计不可入队的关键事件及被限流或丢弃的重复事件。Idle 与 Timer 的栈水位未集中采样。
 
 ### HUI 硬件验收
@@ -290,12 +290,12 @@ ValueEditor 覆盖非法策略、负步长、越界初始值、非整除步长�
 
 ### Settings 二级导航验收
 
-HUI-20、21 的确认针对当时以 System Info 为末项的列表。当前版本按以下步骤复测。
+HUI-20、21 的原确认针对当时以 System Info 为末项的列表。Phase 4.9 按以下步骤复测。
 
 | 编号 | 操作 | 预期 | 状态 |
 |---|---|---|---|
-| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首次显示前四项，选中 System Info 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
-| HUI-21 | 从 System Info 打开系统列表，长按回 Settings，再返回一级菜单并重进 | 恢复原高亮与窗口，一级菜单保持 Settings | PENDING |
+| HUI-20 | 从一级菜单进入 Settings，从首项走到末项并继续按 | 首选 Brightness，选中 About 时滚动一行，Reset Settings 为末项，到端停止 | PENDING |
+| HUI-21 | 打开 About 和一个详情页，长按逐级返回，再重进 | Settings 与 About 分别恢复原高亮和窗口，一级菜单保持 Settings | PENDING |
 | HUI-22 | 在首尾重复按键，在列表静置后快速切换 | 到端和静置不会重复刷新，快速切换时无旧焦点或残影 | PENDING |
 
 INPUT-030～031 在旧逻辑运行时均失败，接入二级菜单后通过。覆盖四行窗口、连发滚动、首尾停止、到端不刷屏、详情返回与重进记忆。六张一级菜单 Golden 保留。
@@ -384,3 +384,164 @@ Version 的版本号取最近可达的正式 tag，Git 不可用时回退到 v0.
 用户在 v0.5.0 发布前确认实板恢复默认配置通过。上文保留复测步骤，未单独报告的逐项结果仍待记录。
 
 恢复只提交设置快照。首次没有有效记录时显式恢复会创建默认记录。若标记完整但最终读回通信失败，本次保留运行配置并提示失败，重试或重启时以重新校验后的最新记录为准。
+
+## Phase 4.0 · OLED 性能评估
+
+Phase 4.0 基线的 I2C1 配置为 100 kHz。Phase 4.0A 的现行配置和预算见下节。SH1106 使用 8 × 128 B 单显存，每字节对应同列的 8 个垂直像素。局刷先裁剪，再按 8 行页扩展。每页使用 4 次阻塞 HAL 写入，三个游标命令各占 3 个线上字节，数据事务占宽度加 2 字节。单次 HAL 调用传入 100 ms 超时，进入事务前有 HAL 的 25 ms BUSY 检查。首个失败即返回，应用保持原有重绘和重试策略。超时按调用计算。
+
+| 区域 | 页数 | 线上字节 | 100 kHz 理论下限 |
+|---|---:|---:|---:|
+| 全屏 128 × 64 | 8 | 1112 | 100.08 ms |
+| 表盘秒位 12 × 8，y=44 | 2 | 46 | 4.14 ms |
+| 36 px 卡片，y=3 | 5 | 235 | 21.15 ms |
+| 82 px 移动包络（44 px 位移 + 38 px 卡片），6 页 | 6 | 558 | 50.22 ms |
+| 全宽动效带，6 页 | 6 | 834 | 75.06 ms |
+| 15 px 胶囊，跨 2 页 | 2 | 52 | 4.68 ms |
+
+公式为页数 ×（宽度 + 11）× 9 ÷ 100 kHz，含 ACK 位。START/STOP、HAL 开销、调度及拉时钟会继续增加耗时。25 FPS 的 40 ms 预算最多容纳 444 个线上字节，绘制和输入处理还需预留时间。现有全刷路径理论上低于 10 FPS。下一阶段可先以 **12–15 FPS** 为局刷目标，根据实板数据和实际页跨度降档。卡片、图标、页码与旧画面交集需合并计入帧预算。
+
+PixelSoft Motion V1 建议用整数定点时间插值，在 200–240 ms 内估算 44 px 位移、最大 2 px 回弹、32–38 px 卡片和 9–15 px 胶囊。保留现有 App 任务和按键 FIFO。用绝对帧截止时间缩短原有 10 或 100 tick 等待，输入先消费，帧过期直接按当前时间渲染。反向或连续输入从当前插值姿态重定目标。按页合并旧、新姿态的脏区，在现有显存重画并写入。写入失败使区域状态失效，恢复时全刷。退出、熄屏时结束动画，终帧调用现有静态渲染并对照 Golden，完成后停止调度帧。HAL 阻塞传输期间按键扫描可继续入队，App 要等写入返回才消费。
+
+实板测量 **PENDING**。在调试器中暂停后读取 `watch_ui_timing`。`uses_cycles` 为真表示 DWT，`ticks_per_second` 为换算频率，否则读数为 HAL 毫秒。每组读 `count`、`last_ticks`、`min_ticks`、`max_ticks`、`total_ticks` 和 `failures`。均值在调试器外用 `total_ticks / count` 算出，再乘 1000 除以频率转毫秒。零样本时不计算平均值。成功样本单独统计，失败或中止递增失败计数。
+
+1. 连续改变一级菜单焦点，采样 `menu_draw` 与 `full_flush`。前者只包围绘制调用，后者包围游标和数据传输。全刷样本也包括初始化和表盘全刷。
+2. 单独观测表盘相邻秒变化，采样 `partial_flush`。确认 2 页各 12 B 的有效像素数据。
+3. 在表盘与菜单间反复进出，观察 `page_switch`。范围从 App 分发导致切页的按键到目标页首帧写入返回，包括中间调度与绘制。首帧失败、切页被替代或熄屏时丢弃该耗时。避免在两个采样点之间打断点。DWT 读数可能包括中断和抢占，睡眠时的计数取决于核心时钟状态。
+
+### Phase 4.0A · I2C Fast Mode
+
+APB1 仍为 36 MHz。I2C1 使用 400 kHz 和 Duty Cycle 2，HAL 计算 CCR=30（含快速模式位为 0x801E）、TRISE=11。PB6/PB7 保持复用开漏。工程中只发现 SH1106 驱动使用 I2C1。
+
+CubeMX 6.16.1 在隔离副本再生成成功，保留三个 I2C1 参数。隔离副本和工作区的 Debug/Release 均通过编译数据库配置检查及链接。工作区 Host Debug/Release 各 231/231，静态分析各 37/37。相对 Phase 4.0 本地构建，Debug/Release 的 Flash 与 SRAM 增量均为 0 B。
+
+| 区域 | 线上字节 | 400 kHz 理论下限 |
+|---|---:|---:|
+| 全屏，8 页 | 1112 | 25.02 ms |
+| 表盘秒位，12 px × 2 页 | 46 | 1.04 ms |
+| 36 px 卡片，5 页 | 235 | 5.29 ms |
+| 82 px 移动包络，6 页 | 558 | 12.56 ms |
+| 全宽动效带，6 页 | 834 | 18.77 ms |
+| 15 px 分页胶囊，2 页 | 52 | 1.17 ms |
+
+动效带与分页胶囊按不重叠区域相加，82 px 情形为 610 B / 13.73 ms，全宽情形为 886 B / 19.94 ms。下表按每线上字节 9 个时钟（含 ACK）向下取整，实际还需留出 START/STOP、HAL、绘制与按键处理时间。
+
+| FPS | 帧预算 | 理论最多线上字节 |
+|---:|---:|---:|
+| 25 | 40.00 ms | 1777 |
+| 30 | 33.33 ms | 1481 |
+| 40 | 25.00 ms | 1111 |
+| 50 | 20.00 ms | 888 |
+| 60 | 16.67 ms | 740 |
+
+用户实板目测确认 400 kHz 基本稳定。精确时序与长时间稳定性 **PENDING**，使用标准 Debug 固件并复用 `watch_ui_timing`。
+
+1. 逻辑分析仪共地，接 PB6/PB7，按 7 位地址解码。反复切换菜单捕获全刷，再在表盘捕获秒位局刷。在事务内部量 SCL 周期（目标约 2.5 µs），确认 0x3C 写入和后续字节均 ACK。全刷应看到 8 页共 32 笔写入，秒位局刷应为 2 页共 8 笔。记录首个 START 至末尾 STOP 的耗时。
+2. 在 OLED 模组端用示波器测 SDA 和 SCL，从实际总线高电平的 30% 量到 70%，两线均应不超过 300 ns。同步核对 SCL 高电平至少 0.6 µs、低电平至少 1.3 µs。若超限，在保持供电和引脚配置的前提下检查外部上拉及线缆电容。
+3. 连续切页、移动菜单焦点和运行表盘，记录持续时间、掉帧或花屏、NACK、`full_flush` / `partial_flush` 成功及失败计数，并观察按键能否正常处理。使用测试夹具可逆地断开 OLED 接入以触发 NACK，然后恢复。检查失败返回、重试后完整重绘以及按键恢复。涉及模组供电或接线变更时使用受控夹具。
+
+## Phase 4.1 · Motion 核心
+
+`Components/Motion` 使用调用方的 `uint32_t` 毫秒时间与 `int32_t` 坐标。调用按时间先后顺序进行，可跨时间戳回绕，单段时间跨度需小于一个完整计数周期。进度以 Q16.16 计算，坐标运算使用 64 位中间值。重定向在新段开始前采样旧段，保留缓动和回弹限制。Stop 冻结在该时间的采样位置，Finish 立即取目标。回弹限值与坐标同单位。若标准 Back 超出限值，曲线在限值处截顶。
+
+MOTION-001～009 覆盖线性、两种三次缓动、双向回弹及限幅、回绕与超期采样、零距离和零时长、连续重定向和反转、停止与立即完成、全范围坐标和时间。占位实现上九例均失败，实现后两套 Host 各 240/240。固件 Debug/Release 构建通过。标准固件未接入 Motion，链接器裁剪其代码。Release 探针使用链接参数 `-Wl,-u,<symbol>` 保留全部七个公开接口，相对标准 Release 增加 580 B Flash 和 0 B 静态 SRAM。对象由调用者持有，Cortex-M3 构建中每个 28 B。
+
+用 Pillow 和宿主测试程序生成视觉预览。C 程序每毫秒输出 44 px、220 ms 和最大 2 px 回弹的轨迹。Python 只绘图及选取 30/40 FPS 对应的采样时刻。GIF 播放延迟以 10 ms 为单位量化，CSV 保留采样毫秒和千分之一像素值。
+
+~~~powershell
+python tools/preview_motion.py build/3g-check/host-Debug/test_motion.exe build/phase41-preview
+~~~
+
+下一阶段先用 30 FPS 和约 220 ms 的局刷方案。选中项立即更新，视觉位置由 Motion 推进。用现有 App 的绝对帧截止时间和按键等候机制驱动采样，复用单显存重绘新旧姿态覆盖的页和列。输入反转时从当前位置开始新段，超期直接采样当前时刻。退出或熄屏停止，终帧调用既有静态渲染并对照原 Golden。实板帧率与时序依旧待测。
+
+## Phase 4.2 · 一级菜单动画
+
+一级菜单逻辑选中项由 MenuModel 即时更新，OK 短按进入该项，长按退出。视觉按 30 FPS 的绝对帧截止时间采样，一段 220 ms。相邻图标间距 44 px，使用现有 16 px 和 24 px 位图。柔和 Back 系数约 1.1，44 px 的峰值接近 2 px，仍保留 2 px 安全限幅。通用 Back 保留原系数。卡片按 36→32→38→36 px，胶囊按 9→15→9 px，名称在 110 ms 切换，星光位置固定。连续输入和反向输入从当前插值姿态继续，首尾环绕按相邻一步处理。
+
+仅使用原有显存。已同步菜单帧按页合并新旧变化，同一页每帧最多发送一次。图标带的第 0 页仅发送卡片列，第 1～4 页覆盖滚入滚出的左右边缘。名称或胶囊变化才发送对应的第 5～6 页或第 7 页。完全相同的可见姿态不发送。最多 812 个线上字节，400 kHz 时理论 18.27 ms。进入新页面、唤醒或写失败后全刷恢复。动画终帧走现有静态渲染，六项终帧分别与原 Golden 对比。
+
+Host GIF 使用同一 C 动画和菜单渲染路径，包含 Watch→Gallery→Games、反向、首尾环绕及快速连续切换。GIF 播放间隔有 10 ms 格式精度限制。
+
+Host Debug/Release 各 250/250，包括原有六项 Golden 和新增六项动画终帧 Golden。Release 相对 Phase 4.1 标准固件增加 2208 B Flash 和 88 B 静态 SRAM（最终 52088 / 16536 B）。Debug 最终 59656 B Flash、16544 B SRAM。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase42-preview
+~~~
+
+用户确认一级菜单滑动实板验收通过。精确帧率、绘制与传输耗时及长时统计仍为 **PENDING**。在一级菜单顺序点按、长按连发、途中反向，确认结束选中项、中途 OK 进入、退出和熄屏唤醒。检查滚动两端、卡片周围和名称区域无残影，静置后无周期传输。关注 `watch_ui_timing.menu_draw`、`menu_transfer`、`menu_missed_frames`、`full_flush` 和 `partial_flush`。传输样本含该帧全部局刷事务，时序换算沿用 `ticks_per_second`。掉帧计数表示过期的调度点，内容相同而省略的传输不计为掉帧。实际帧率和总线稳定性以实板采样为准。
+
+## Phase 4.4 · 二级列表动画
+
+Settings 和 System 使用相同的四行列表合成和 30 FPS 调度。普通移焦用 EaseOutCubic（150 ms），文字的位置不变。越过视口边缘时，窗口用 EaseInOutCubic（180 ms）滑动，正常逐项滚动时选中框保持在边缘。快速反向从当前视口和选中框位置采样，逻辑光标立即响应。整帧从黑底重画文字、数值与状态，再反转裁剪后的圆角选中框。页切换、熄屏及写失败使过渡收敛到当前逻辑位置。动画完成后停止周期刷新。
+
+宿主覆盖跨边缘裁剪、圆角反色掩码、重复绘制、连发反向、边界停止、页面退出和熄屏。Settings 状态值和 System 列表的动画终帧均与原静态布局像素一致。用最终 C 渲染器生成 GIF，Python 仅解码显存和打包帧。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase44-preview --list
+~~~
+
+用户确认二级菜单动画实板验收通过，实际帧率及总线时序仍待测。在 Settings 从第 1 行移动到第 4 行，再向下滑动一格，随后反向滚过视口上边缘。检查边缘选中框、文字裁剪和无残影。尝试连发、途中反向、短按 OK 及长按返回，重进后核对选中项和滚动位置。进入 System 检查四项行内移动。熄屏或离开页面后检查刷屏停止。可读取 watch_ui_timing.list_draw、list_missed_frames 与 full_flush。全帧的理论总线时间约 25.02 ms，30 FPS 是调度目标。
+
+## Phase 4.5 · 页面横滑
+
+支持表盘和一级菜单、一级菜单和 Settings / System、Settings 和三个编辑页，以及 System 列表和普通详情。进入向左 190 ms，返回向右 170 ms，均为 30 FPS 调度和 EaseOutCubic。Gallery、确认弹窗、日期错误页和唤醒直接切换。
+
+在唯一的 SH1106 显存中按页移动旧画面，只在露出的横向视口绘制目的页。绘制使用现有静态渲染器、RTC 快照和缓存数据，不重跑页面生命周期或读写外置 Flash。日期确认会在写 RTC 前停止过渡。横移覆盖全屏，实际发送全帧。动画终点走原静态绘制。快速导航遇到上一段混合帧时，立即重绘最新目的页。熄屏、显示失败和恢复路径作废过渡。
+
+Host Debug 258/258，包含双向逐页字节对照、毫秒回绕、终帧一致性、过渡中途导航和熄屏取消。固件 Debug/Release 均通过。与同一工具链在隔离副本构建的 v0.5.0 相比，Debug 增加 5384 B Flash 和 384 B SRAM，Release 增加 5064 B Flash 和 376 B SRAM。当前 Flash 余量为 Debug 3316 B，Release 11024 B。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase45-preview --slides
+~~~
+
+用户确认页面过渡动画实板验收通过。实际绘制耗时、帧率及按键响应仍待测。复测时往返表盘、一级菜单、Settings/System 与支持的子页，检查方向、残影、终帧及滑动中输入。另核对熄屏唤醒及 Gallery、Reset Settings 和日期错误页的直接切换。诊断字段为 watch_ui_timing.slide_draw、slide_missed_frames 与 full_flush。
+
+## Phase 4.6 · Brightness 与星光微动画
+
+亮度对比度仍随按键立即应用。进度条沿用 30 FPS 的绝对时间调度，以 EaseOutCubic 在 120 ms 内到达新值，连按或反向时从当时的插值位置重定向。数字在同一时间窗口按增减方向垂直滚动，百分号固定。数字中途重定向时从更接近中心的数值继续。保存、取消、离开页面和熄屏会终止动画，唤醒直接显示当前值。
+
+一级菜单静置约 3 秒后，右上角星光缩小、熄灭、恢复。每次状态变化仅刷新星光覆盖的 5×5 像素区域，SH1106 按实际涉及的两页传输。导航、离开页面或熄屏会打断闪烁。星光更新不延长空闲熄屏倒计时。
+
+Host Debug 262/262，含像素终帧、滚动裁剪、连续反向、取消恢复、熄屏、局刷及持久化隔离。固件 Debug/Release 和静态分析通过。相对 Phase 4.5，Debug 增加 780 B Flash 和 40 B SRAM，Release 增加 760 B Flash 和 32 B SRAM。Flash 余量分别为 2536 B 和 10264 B。
+
+~~~powershell
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase46-preview --micro
+~~~
+
+用户确认微动画实板功能验收通过。复测时，在 Brightness 中点按、连按及反向调节，确认对比度立即响应，条形和数字随后收敛且百分号不动。分别执行长按取消及短按保存，返回设置后核对值，重启检查已确认值。配置 5 秒熄屏并在编辑页等到熄屏，按键唤醒后应看到同一编辑值。一级菜单静置观察星光变化，连续移动时检查无残影，继续静置确认自动熄屏未被推迟。精确帧率及 I2C 时序仍待实测。
+
+## Phase 4.7 · SWD 调试与无 USB 启动
+
+Host Debug / Release 各 262/262，包含每套 12 项 Golden。INPUT-011～014 保留 RTC 重试、跨回绕等待及按键任务失败回归，并覆盖新版 100 tick 启动等待。INPUT-018 用事件计数和持键位图验证队列消费。固件 Debug / Release 干净构建，两套静态分析各 37/37。CubeMX 隔离再生成和两套隔离固件编译通过，见 [再生成记录](CUBEMX.md)。
+
+ELF 与 MAP 未链接 USB Device、CDC、PCD、日志及格式化输出。SWD 仍可查看 `key_diag`、`watch_ui_timing`、`flash_diag`，符号表保留任务栈溢出和内存分配失败钩子。
+
+实板验收 **PENDING**。用 ST-Link F5 加载标准 Debug ELF，先在 `StartDefaultTask` 停靠，再运行。冷启动多次，检查 OLED 首帧、RTC 走时、三键与动画，以及 Flash 探测和 Gallery 原图。保持备份域供电并复位，核对 RTC 及已保存设置仍可读取。若测试板接有原 USB 数据口，连接电脑确认固件不枚举 CDC。由调试器观察按键队列峰值、任务栈和显示耗时。100 ms 是固件配置的外设上电裕量，板级冷启动时序仍待测。
+
+## Phase 4.8 · Release LTO
+
+Host Debug / Release 各 262/262，每套含 12 项 Golden。标准 ARM Debug / Release 干净构建、各 37/37 静态分析、CubeMX 源码和编译数据库检查通过。宿主 Golden 覆盖共享绘图代码，目标 MCU 的 Release LTO 画面仍需实板回归。
+
+实板验收 **PENDING**。通过 ST-Link 显式选择标准 `build/Release/Watch.elf` 并核对版本页，默认 F5 使用 Debug。冷启动及复位检查表盘、RTC 秒位和跨分局刷，检查三键连按和睡眠唤醒中的调度。往返两级菜单及编辑页确认过渡和最终像素，浏览已有 Gallery 图片，保存亮度和熄屏设置后复位读回。暂停后确认 `key_diag`、`watch_ui_timing` 与 `flash_diag` 可读，记录任务栈水位、关键事件丢弃和实际刷新时序。Release 使用 `-g0`，可用符号地址与 SWD 内存视图读取；字段类型可对照头文件或在 Debug 构建中查看。
+
+## Phase 4.9 · 产品菜单与 About
+
+新轮播顺序为 Watch、Gallery、Games、Tools、Pet、Settings。用户确认六项视觉方案、Pet 图标和 Settings → About 布局。Watch、Tools、Pet、Settings 的已批准候选成为正式 Golden，Gallery、Games 沿用原基线。所有六项的静态画面和动画终帧分别核对 Golden，另保留双向动画终帧与静态 C 渲染的逐像素比较。
+
+Host Debug / Release 各 255/255。INPUT-027 覆盖首尾循环、快速移动与 Pet 占位。INPUT-030、031、050 覆盖 Settings 滚动记忆、About 合并字段、Memory 三页及 Storage 只读。原亮度、熄屏、校时、持久化和 Gallery 断言随入口位置更新后继续运行。两套固件构建、配置检查和各 37/37 静态分析通过。
+
+~~~powershell
+python -B tools/export_oled_preview.py build/3g-check/host-Debug/render_preview.exe build/phase49-preview --product-menu --scale 3
+python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.exe build/phase49-preview
+~~~
+
+实板验收 **PENDING**。从 Watch 向前绕到 Settings 并反向回 Watch，连续按键检查回弹和分页。选 Pet 核对中央反色猫、两侧正常墨色猫及占位页，返回应保持 Pet。进入 Settings 核对六项顺序，滚到 About 后检查设备与版本、Memory 三页及 Storage，逐级返回确认高亮和窗口记忆。再检查 Gallery、熄屏唤醒及 Reset Settings 取消路径。
+
+## v0.6.0 发布前复核
+
+视觉确认前的候选包含 `25b8a39` 及工作区的 Phase 4.9。Host Debug / Release 干净构建各通过 255/255，含当时参与 CTest 的 4 项已批准 Golden。视觉确认后 Host Debug / Release 各通过 263/263，其中六项静态和六项动画终帧 Golden 均在 CTest 实际通过。
+
+标准固件 Debug / Release 干净构建成功，两套静态分析各 37/37，无新增警告。CubeMX 6.16.1 在隔离副本生成并返回 OK。副本 Debug / Release 构建、配置源检查和编译数据库检查通过。标准与再生成 ELF/MAP 确认 USB 专属依赖缺席，Release LTO 及调试符号保留。已独立执行 F5 的构建任务，镜像和符号均指向标准 `build/Debug/Watch.elf`。
+
+400 kHz 已有用户实板目测记录。一级、二级、页面过渡和微动画已有各阶段实板功能记录。
+
+用户确认 v0.6.0 候选 `9544582` 的实板功能回归验收已完成，覆盖前述无 USB 冷启动与 SWD、Release LTO、新菜单和 About。此处记录整体验收，不补写逐项测量值。精确刷新帧率、I2C 波形和时序、长时稳定性统计及任务栈水位仍待实测。

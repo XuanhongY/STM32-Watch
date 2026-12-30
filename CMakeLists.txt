@@ -42,12 +42,27 @@ set(CMAKE_ASM_FLAGS_RELEASE "-Os -g0 -DNDEBUG")
 
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
-    Components/Log/log.h
     BSP/OLED/OLED.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 target_compile_definitions(stm32cubemx INTERFACE $<$<CONFIG:DebugFull>:DEBUG>)
+
+option(WATCH_RELEASE_LTO "Enable link-time optimization for Release firmware" ON)
+if(WATCH_RELEASE_LTO)
+    foreach(target IN ITEMS ${CMAKE_PROJECT_NAME} STM32_Drivers FreeRTOS)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C>>:-flto>)
+    endforeach()
+    # Keep the debugger breakpoints on the two application hooks callable.
+    set_property(SOURCE Core/Src/freertos.c APPEND PROPERTY COMPILE_OPTIONS
+        $<$<CONFIG:Release>:-fno-lto>)
+    # The Cortex-M3 port references these symbols directly from inline assembly.
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
+        $<$<CONFIG:Release>:-flto>
+        $<$<CONFIG:Release>:LINKER:--undefined=vTaskSwitchContext>
+        $<$<CONFIG:Release>:LINKER:--undefined=pxCurrentTCB>)
+endif()
 
 # WatchRTC owns the backup domain. CubeMX may regenerate hal_conf without RTC.
 file(STRINGS Core/Inc/stm32f1xx_hal_conf.h rtc_enabled
@@ -102,9 +117,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Pages/UIIcons.c
     App/Pages/UIMainMenu.c
     Components/Button/Button.c
-    Components/Log/log.c
     BSP/Key/BSP_Key.c
     BSP/OLED/OLED.c
+    BSP/OLED/OLED_Timing.c
+    Components/Motion/Motion.c
+    App/Pages/UIList.c
+    App/Pages/UIPageSlide.c
     BSP/OLED/OLED_Pixels.c
     BSP/OLED/OLED_GFX.c
     BSP/OLED/OLED_Text.c
@@ -123,10 +141,10 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Components/MenuModel
     Components/ValueEditor
     Components/Button
-    Components/Log
     BSP/Key
     BSP/W25QXX
     BSP/OLED
+    Components/Motion
     BSP/RTC
     Components/WatchCalendar
     Components/WatchFace
@@ -148,7 +166,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 option(WATCH_GALLERY_DEMO "Build the debugger-armed Gallery sample installer" OFF)
-option(WATCH_UI_TIMING "Record menu rendering and non-Home OLED flush diagnostics" ON)
+option(WATCH_UI_TIMING "Record menu drawing, OLED transfers and page switch timings" ON)
 if(WATCH_UI_TIMING)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE WATCH_UI_TIMING=1)
 endif()

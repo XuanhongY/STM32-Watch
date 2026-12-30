@@ -1,5 +1,88 @@
 # STM32F103C8T6 资源基线
 
+## v0.6.0 发布候选对照
+
+使用 GNU Tools for STM32 14.3.1 在隔离源码副本干净构建。各副本使用同一无 Git 元数据回退，避免版本字符串长度影响对照。Debug 为 `-Og -g3`，Release 为 `-Os -g0`，仅最终 Release 候选默认开启 LTO。数据为链接器内存区占用，单位 B。
+
+|阶段|Debug Flash|Debug SRAM|Release Flash|Release SRAM|
+|---|---:|---:|---:|---:|
+|v0.5.0 · `4a84e92`|56808|16328|49424|16320|
+|400 kHz 与诊断，动画前 · `84069e2`|57252|16456|49852|16448|
+|微动画完成 · `d3bcb1a`|62968|16752|55244|16728|
+|USB 移除 · `1cd6482`|45176|13592|40580|13576|
+|v0.6.0 候选，普通 Release 对照|45032|13592|40464|13576|
+|v0.6.0 候选，默认预设|45032|13592|34900|13568|
+
+- 动画前后独立相减，Debug 增加 5716 B Flash、296 B SRAM，Release 增加 5392 B Flash、280 B SRAM。I2C 400 kHz 与性能统计单独计入上一行。
+- USB 移除释放 Debug 17792 B Flash、3160 B SRAM，Release 14664 B Flash、3152 B SRAM。候选源码开启 LTO 后再释放 Release 5564 B Flash 和 8 B SRAM。
+- 候选相对 v0.5.0 净释放 Debug 11776 B Flash、2736 B SRAM，Release 14524 B Flash、2752 B SRAM。
+- 标准工作区固件带真实版本信息，Debug 实占 45064 B Flash、13592 B SRAM，余 20472 B 与 6888 B。Release 实占 34936 B Flash、13568 B SRAM，余 30600 B 与 6912 B。SRAM 余量按链接边界统计，运行期栈及堆仍需实板复验。
+
+## Phase 4.9 菜单精简
+
+标准 Debug 使用 Flash 45064 B、SRAM 13592 B，分别剩余 20472 B 和 6888 B。标准 Release（LTO）使用 Flash 34936 B、SRAM 13568 B，分别剩余 30600 B 和 6912 B。与 Phase 4.8 标准构建相比，Debug 释放 144 B Flash，Release 释放 136 B Flash，两套 SRAM 占用相同。六组菜单图标位图仍为 624 B。
+
+## Phase 4.8 Flash 与 LTO
+
+在封存的 Phase 4.7 `1cd6482` 上，使用 ARM GNU 14.3.1 和同一套源码隔离构建。四组均通过链接，最终构建无编译告警。数据单位 B，Flash 与 SRAM 使用链接器内存区口径。相同的版本字符串和工作区状态用于隔离对比。
+
+|方案|.text|.rodata|.data|.bss|Flash|SRAM|相对 A 节省 Flash / SRAM|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|A · Debug -Og -g3|41824|3052|40|12012|45204|13592|0 / 0|
+|B · Release -Os -g0|37388|2888|40|12000|40604|13576|4600 / 16|
+|C · Release -Os -g0 -flto|31884|2860|36|11988|35068|13568|10136 / 24|
+|D · Release -Oz -g0 -flto|31884|2860|36|11988|35068|13568|10136 / 24|
+
+C 比 B 节省 5536 B Flash 和 8 B 静态 SRAM。D 的编译与链接命令使用 `-Oz`，输出与 C 的 ELF SHA256 一致。正式 Release 选择 C。标准工作区构建带修改标记，Debug 占 Flash / SRAM 45208 / 13592 B，余 20328 / 6888 B；Release 占 35072 / 13568 B，余 30464 / 6912 B。FreeRTOS Heap 和链接预留沿用 Phase 4.7。
+
+首次全 C LTO 在 PendSV 的汇编调用处报 `undefined reference to vTaskSwitchContext`，随后出现 Thumb 重定位错误。根 CMake 显式保留 `vTaskSwitchContext` 和 `pxCurrentTCB`。生成的 `freertos.c` 单文件使用 `-fno-lto`，保留两个空诊断钩子的实际调用和调试断点。启动汇编保持原配置。检查了向量实际地址、PendSV 跳转、SVC/PendSV 的当前任务指针、TIM4 递增 HAL tick、FreeRTOS 的钩子调用、按键和显示诊断符号。LTO 会内联 HAL 回调，并改变部分函数名、断点和单步行为。Debug 保留原调试参数。
+
+### Release 最大符号
+
+以下为方案 C 的 ELF 符号大小。排序忽略零大小别名，按符号归属统计。跨文件内联会把代码计入调用方。资源列为可识别名称的只读对象，字符串池和段对齐另计。
+
+|序号|函数|字节|只读对象|字节|
+|---:|---|---:|---|---:|
+|1|`WatchApp_Step`|4072|`font`|475|
+|2|`main`|1932|`main_icons`|432|
+|3|`menu_render`|968|`side_icons`|192|
+|4|`__udivmoddi4`|754|`decorations`|56|
+|5|`draw_system_detail`|716|`glyphs`|55|
+|6|`scan_task`|652|`items`|48|
+|7|`WatchApp_Init`|596|`settings_items`|48|
+|8|`prvTimerTask`|564|`months.0`|37|
+|9|`HAL_I2C_Mem_Write.constprop.0`|532|`defaultTask_attributes`|36|
+|10|`gallery_update`|520|`entries`|32|
+|11|`transfer`|508|`titles.0`|24|
+|12|`Motion_Update`|504|`init_cmd.0`|22|
+|13|`date_time_event`|444|`brightness`|20|
+|14|`WatchPages_Event`|436|`date_time`|20|
+|15|`xQueueReceive`|424|`gallery`|20|
+|16|`UIDateTime_Draw.constprop.0`|404|`home`|20|
+|17|`HAL_GPIO_Init`|400|`menu.lto_priv.0`|20|
+|18|`WatchApp_Wait`|388|`placeholder`|20|
+|19|`UIBrightness_DrawFrame`|372|`reset_page`|20|
+|20|`menu_event`|356|`screen_off`|20|
+
+### 后续优化候选
+
+- **显示性能统计**。独立关闭已有 `WATCH_UI_TIMING` 选项，实测少用 696 B Flash 和 272 B SRAM。会失去 DWT 帧时序与掉帧信息，正式预设保留。
+- **定点除法**。`__udivmoddi4` 的有名实现占 754 B，Release 中由 `Motion_Update` 和 `UI_DrawProgressBar` 路径调用。若能在保持通用 API 范围和边界测试的前提下消除最后一处 64 位除法，可望回收该实现和分发开销。当前仅为符号级估算，不能与两条调用路径体积简单相加。
+- **图标与字号**。大、小图标和装饰共 680 B，ASCII 和大字形共 530 B。复用小图标编码理论最多减少大图标表的 432 B，扣除解码和放大代码后才是净收益。静态轮播、动画轮播及大数字裁剪已共享资源，任何合并都需复跑 Golden、动画终帧及裁剪测试。
+- **可选页面**。System 详情绘制与 Gallery 更新的独立链接符号为 716 B 和 520 B，提供数量级参考。完整裁剪会同时改变内联及共享依赖，未测得净收益。内部 Flash 余量允许保留现有页面。
+- **库依赖**。ELF 无 `printf`、`sprintf`、`snprintf` 或浮点运算助手。保留整数 UI 绘制、`memcpy`、`memcmp`、`memset`、`strlen` 和 FreeRTOS 的 `pvPortMalloc`。MAP 确认仅宿主的菜单备选布局、Gallery 演示安装入口及未引用 HAL 函数未占用正式 Flash。参与编译的供应商文件大小不能折算为可回收 Flash。
+
+## Phase 4.7 移除 USB CDC
+
+以 Phase 4.6 本地封存 `d3bcb1a` 的源码为基线，使用同一套 ARM GNU 14.3.1 干净构建。Debug 为 `-Og -g3`，Release 为 `-Os -g0`。下表来自同一口径的 ELF、MAP 和链接器内存区，单位 B。Flash 总量包含向量及链接对齐，SRAM 总量包括静态 FreeRTOS Heap 和链接预留。
+
+| 预设 | .text 前 → 后 | .rodata 前 → 后 | .data 前 → 后 | .bss 前 → 后 | Flash 前 → 后 | SRAM 前 → 后 |
+|---|---:|---:|---:|---:|---:|---:|
+| Debug | 58816 → 41824 | 3408 → 3056 | 488 → 40 | 14724 → 12012 | 63000 → 45208 | 16752 → 13592 |
+| Release | 51276 → 37388 | 3220 → 2892 | 488 → 40 | 14704 → 12000 | 55272 → 40608 | 16728 → 13576 |
+
+Debug 释放 Flash 17792 B、SRAM 3160 B，剩余 20328 B 和 6888 B。Release 释放 Flash 14664 B、SRAM 3152 B，剩余 24928 B 和 6904 B。释放来源包括 USB 中间件、HAL PCD、描述符和收发缓冲、CDC 类内存、日志缓冲及格式化代码。ELF 中仍有三个指向 `Default_Handler` 的芯片向量弱别名。FreeRTOS Heap、任务栈、链接预留均沿用前一阶段，实际栈水位与冷启动时间待实板采样。历史表格保留在下文。
+
 ## v0.5.0 发布准备
 
 Phase 3G 在独立空目录构建，使用 ARM GCC 14.3.1。提交前工作区标记为 Modified，Debug 和 Release 的占用与下表 3F 优化后一致。DebugFull（-O0 -g3）请求 88196 B Flash、16328 B SRAM，超出 65536 B Flash 上限 22660 B，链接失败，不能用于上板。版本字符串、工作区标记和编译器版本可能影响最终 Flash 字节数。以同次 ELF 和 MAP 为准。

@@ -1,5 +1,6 @@
 #include "OLED.h"
 #include "OLED_PixelStore.h"
+#include "OLED_Timing.h"
 #include "i2c.h"
 #include <stddef.h>
 
@@ -52,6 +53,20 @@ HAL_StatusTypeDef OLED_SetInvert(uint8_t enable)
     return OLED_WriteCmd(enable ? 0xA7U : 0xA6U);
 }
 
+static HAL_StatusTypeDef OLED_WritePages(uint8_t x, uint8_t first, uint8_t last, uint16_t width)
+{
+    for (uint8_t page = first; page <= last; ++page)
+    {
+        HAL_StatusTypeDef status = OLED_SetCursor(page, x);
+        if (status != HAL_OK)
+            return status;
+        status = OLED_WriteData(&oled_pixel_store.pages[page][x], width);
+        if (status != HAL_OK)
+            return status;
+    }
+    return HAL_OK;
+}
+
 HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
 {
     if (w <= 0 || h <= 0) return HAL_OK;
@@ -64,17 +79,17 @@ HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
     if (right <= x || bottom <= y) return HAL_OK;
 
     uint8_t last = (uint8_t)((bottom - 1) / 8);
-    for (uint8_t page = (uint8_t)(y / 8); page <= last; ++page)
-    {
-        HAL_StatusTypeDef status = OLED_SetCursor(page, (uint8_t)x);
-        if (status != HAL_OK)
-            return status;
-
-        status = OLED_WriteData(&oled_pixel_store.pages[page][x], (uint16_t)(right - x));
-        if (status != HAL_OK)
-            return status;
-    }
-    return HAL_OK;
+#ifdef WATCH_UI_TIMING
+    uint32_t start = OLED_TimingNow();
+#endif
+    HAL_StatusTypeDef status = OLED_WritePages((uint8_t)x, (uint8_t)(y / 8), last,
+                                              (uint16_t)(right - x));
+#ifdef WATCH_UI_TIMING
+    bool full = x == 0 && right == OLED_WIDTH && y / 8 == 0 && last == OLED_PAGE_NUM - 1;
+    OLED_TimingRecord(full ? &watch_ui_timing.full_flush : &watch_ui_timing.partial_flush,
+                      start, status == HAL_OK);
+#endif
+    return status;
 }
 
 HAL_StatusTypeDef OLED_Update(void)

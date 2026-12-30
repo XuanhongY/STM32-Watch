@@ -4,7 +4,7 @@
 
 ## 01 任务与资源所有权
 
-StartDefaultTask 初始化 USB 并调用 WatchApp。WatchApp 在同一个任务内串联日志、RTC、表盘和错误处理。RTC 自行走时，读取快照和刷新画面目前没有独立的实时期限。新增 ClockTask 和 DisplayTask 会额外消耗栈和同步对象。
+StartDefaultTask 直接调用 WatchApp。应用在同一个任务内串联 RTC、表盘和错误处理。调试通过 SWD 读取应用与外设诊断。RTC 自行走时，读取快照和刷新画面目前没有独立的实时期限。新增 ClockTask 和 DisplayTask 会额外消耗栈和同步对象。
 
 下图展示故障恢复改造后的调用关系。
 
@@ -16,7 +16,6 @@ flowchart TD
     K --> T[Button × 3]
     K -->|零等待发送| Q[32 × 8 B FIFO]
     Q -->|带超时接收| W[WatchApp_Wait / defaultTask 24]
-    W --> E
     W --> N[WatchPages / PageManager]
     B --> N
     N --> R[ImageStore]
@@ -29,31 +28,27 @@ flowchart TD
     Z --> S[W25QXX / SPI2]
     R --> S
     N --> G
-    A -->|初始化| J[USB CDC]
     B -->|初始化与错误画面| G[BSP / OLED 刷新]
     B -->|错误文字| F[BSP / OLED 图元与文字]
     B --> C[BSP / WatchRTC]
     B --> D[Components / WatchFace]
-    B --> E[Components / Log]
     D --> F[BSP / OLED 图元与文字]
     D --> G[BSP / OLED 刷新]
     F --> G
     G --> H[HAL I2C1]
     C --> I[RTC 与备份域]
-    E --> J[USB CDC]
 ~~~
 
 | 边界 | 负责 | 不应承担 |
 |---|---|---|
-| Core | 外设和内核启动、创建 defaultTask、USB 初始化 | 表盘布局、重试策略 |
-| App/KeyInput | 静态任务与 FIFO、三键状态机、事件投递及恢复 | 日志、显示、RTC |
+| Core | 外设和内核启动、创建 defaultTask | 表盘布局、重试策略 |
+| App/KeyInput | 静态任务与 FIFO、三键状态机、事件投递及恢复 | 显示、RTC |
 | App/WatchApp | 设备状态、调度周期、错误策略、上次成功显示的快照 | 寄存器和 I2C 命令 |
 | App/Pages | 菜单游标、编辑草稿、页面事件与渲染 | 启动独立任务或在页面内轮询等待保存 |
 | Components/Resource | 图片索引与校验、设置双扇区提交 | 修改 RTC 或调度显示 |
 | Components/WatchFace | 布局、绘制、对比两份快照选择刷新范围 | 读取 RTC、延时、创建任务 |
 | BSP/RTC | LSE、备份标记、读写校验与日期换算 | UI 提示 |
 | BSP/OLED | 私有显存、裁剪、页寻址与传输 | 决定何时变更秒位 |
-| Components/Log | 格式化和 USB 输出 | 控制业务状态 |
 
 WatchDateTime 和公历换算由纯 C 的 Components/WatchCalendar 提供。F103 RTC 保存自 2000-01-01 起的秒数。WatchRTC 一次读取 32 位计数并转换为完整日期和时间，读取期间低 16 位进位时重取。现有表盘直接消费快照，当前功能无需星期。
 
@@ -74,21 +69,21 @@ Date & Time 编辑页由应用任务调度，经 WatchApp 读取一致快照并�
 
 ## 03 运行状态和错误恢复
 
-- Core 原位初始化 USB，随后 WatchApp_Init 初始化日志和状态。启动 KeyInput 后首次 Step 返回 2000 tick，此后通常等待 100 tick，Gallery 扫描、加载或演示安装时缩短至 10 tick。WatchApp_Wait 在等待期间均收取事件，启动等待结束后才分派给页面。切页提前结束等待，其他消息不延长原截止时间。实际周期还包括同步 I2C 和 HAL 调用。OLED、RTC 分别用 HAL_GetTick 的无符号差值计时。
+- WatchApp_Init 初始化应用状态及 KeyInput。首次 Step 返回约 100 ms 的外设上电等待，在当前配置为 100 tick，此后通常等待 100 tick，Gallery 扫描、加载或演示安装时缩短至 10 tick。WatchApp_Wait 在等待期间均收取事件，启动等待结束后才分派给页面。切页提前结束等待，其他消息不延长原截止时间。实际周期还包括同步 I2C 和 HAL 调用。OLED、RTC 分别用 HAL_GetTick 的无符号差值计时。
 - OLED 首次初始化失败或连续两帧写失败后离线，至少 1 秒后重试。离线仍采样 RTC。首个写失败会使画面失效，下一轮全刷。错误画面遵循同样规则，仅在成功后记为已显示。恢复时重新绘制。
-- RTC 未就绪时分轮检查 LSE，HAL_BUSY 表示继续等待，达到 LSE_STARTUP_TIMEOUT 返回超时。硬件故障后至少 5 秒再初始化。运行中检查时钟源、RTCEN、LSERDY 和计数变化。TIM4 连续 3 秒观察到相同秒值即判停走，重同步不清除采样记录。故障日志按状态变化输出。
+- RTC 未就绪时分轮检查 LSE，HAL_BUSY 表示继续等待，达到 LSE_STARTUP_TIMEOUT 返回超时。硬件故障后至少 5 秒再初始化。运行中检查时钟源、RTCEN、LSERDY 和计数变化。TIM4 连续 3 秒观察到相同秒值即判停走，重同步不清除采样记录。
 - 超出日期范围时提示 SET RTC TIME，继续读取并允许显式 WatchRTC_Set，不因日期错误反复初始化或自动写时间。新选源且 DR1 和计数均为零才写入编译时间。保留非 LSE 时钟源并报告错误。
-- CDC_Transmit_FS 仅供任务调用。USB IRQ 优先级 6，FreeRTOS 系统调用优先级阈值 5，临界区覆盖设备状态和类句柄检查、空闲时复制到现有 UserTxBufferFS 及提交。格式化在临界区外。改变 IRQ 优先级必须重新审查。Log_GetDroppedCount 统计未提交的日志，包括互斥失败、格式化失败、离线、BUSY 和提交错误。提交成功不保证主机接收。
+- Phase 4.7 从配置源及固件移除 USB Device、CDC、PCD 和应用日志。保留 PA13/PA14 SWD、按键与 OLED 诊断、Flash 只读探测快照及系统信息。PA11/PA12 留空。
 - RTC/LSE 仍归 BSP 管理。Watch.ioc 未启用 RTC 外设，避免生成第二套初始化。CubeMX 6.16.1 按需复制库时即使 DeletePrevious=false 也会清掉手动加入的 RTC 驱动。采用 ProjectManager.LibraryCopy=0 复制完整库，仓库只保留构建必需文件。再生成会额外产生未引用的库文件，提交前按路径核对。
 - 根 CMake 在 HAL 配置缺少模块开关时补编译宏，按 STM32_Drivers 已有源文件逐项补齐 RTC HAL 注册。检测到 main.c 中冲突的 RTC 初始化或配置会中止配置。再生成后核对 rtc 和 rtc_ex 四个文件、USER CODE、备份域和时钟配置，不允许自动复位备份域。
 
 ## 04 资源和扩展条件
 
 - 当前 20 KiB SRAM 内含 1024 B OLED 静态显存。FreeRTOS 使用 heap_4，堆 5120 B，defaultTask 请求 2048 B 栈。动态任务栈从 RTOS 堆分配，统计时避免与静态堆数组重复相加。链接脚本还预留 512 B 堆和 1024 B 栈。
-- [Button](BUTTON.md) 仅依赖 C11。GPIO 在启动内核前完成初始化。defaultTask 在 Log_Init 后构造三个对象、静态 FIFO，再创建可能立即抢占它的 KeyScanTask。FreeRTOS 10.3.1 的 CMSIS 封装直接传递优先级。扫描任务使用原生静态 API，优先级 25 比默认任务 24 高一级，低频短时采样后阻塞到下一个绝对期限。Idle 和 Timer 优先级为 0 和 2。
-- 事件、按下位图和恢复消息均经 FIFO 按值复制。扫描任务独占 FSM，消费者独占显示快照和日志请求。没有共享按键对象、额外互斥锁或 ISR 队列访问。调试统计各字段由单一任务写，运行逻辑不依赖跨任务读取统计。见[背压及测量方法](BUTTON.md)。
+- [Button](BUTTON.md) 仅依赖 C11。GPIO 在启动内核前完成初始化。defaultTask 启动时构造三个对象、静态 FIFO，再创建可能立即抢占它的 KeyScanTask。FreeRTOS 10.3.1 的 CMSIS 封装直接传递优先级。扫描任务使用原生静态 API，优先级 25 比默认任务 24 高一级，低频短时采样后阻塞到下一个绝对期限。Idle 和 Timer 优先级为 0 和 2。
+- 事件、按下位图和恢复消息均经 FIFO 按值复制。扫描任务独占 FSM，消费者独占显示快照。没有共享按键对象、额外互斥锁或 ISR 队列访问。调试统计各字段由单一任务写，运行逻辑不依赖跨任务读取统计。见[背压及测量方法](BUTTON.md)。
 - WatchApp 仍独占 RTC 和显示。新页面通过 App 切换，并使显示缓存失效。共享 I2C 时保护整段设置游标和写数据事务。
-- 低功耗优化先测当前唤醒次数和电流，再评估 RTC 秒事件或定时唤醒。先验证 USB、HAL 时基、按键唤醒和时间连续性。
+- 低功耗优化先测当前唤醒次数和电流，再评估 RTC 秒事件或定时唤醒。先验证 HAL 时基、按键唤醒和时间连续性。
 
 ## 配置和资源边界
 
@@ -108,4 +103,6 @@ WatchApp 启动时从 SettingsStore 恢复亮度与熄屏时间。普通编辑�
 
 Reset Settings 默认选中 Cancel。确认后等待已有保存完成，再复用同一 A/B 事务。只有已存在有效默认记录或新记录提交并校验成功，才应用默认值。失败保留运行配置并允许重试。提交标记写完但读回失败时，下次操作重新校验两个扇区。设置不包含 RTC 时间或图片。
 
-ScreenIdle 接收按键活动并隔离唤醒输入直到全部释放。熄屏暂停绘制，RTC 读取和已请求的设置事务继续。System 和 Settings → System Info 共用一个页面，通过页面栈返回来源。容量取链接符号，水位取 key_diag，图片统计来自 Gallery 缓存，不为显示信息额外扫描 Flash。
+ScreenIdle 接收按键活动并隔离唤醒输入直到全部释放。熄屏暂停绘制，RTC 读取和已请求的设置事务继续。Settings → About 使用现有页面栈，页内切换三个诊断视图。长按从详情返回 About，再返回 Settings，分别保留游标和窗口。Device & Version 显示设备与构建信息。容量取链接符号，水位取 key_diag，图片统计来自 Gallery 缓存。
+
+Motion 用整数时间插值驱动轮播、列表选中框、页面过渡与亮度进度条。WatchPages 维护逻辑选择与显示动画状态，WatchApp 统一调度、接收按键和刷新。局部变化按区域发送，页面横滑复用唯一显存并全刷。暂停绘制、显示失败和页面退出按现有恢复路径结束相应动画。

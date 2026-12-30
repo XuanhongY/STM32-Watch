@@ -3,6 +3,26 @@
 
 #include "MenuModel.h"
 #include "UIIcons.h"
+#include "Motion.h"
+
+enum { UI_MENU_DURATION_MS = 220, UI_MENU_FPS = 30 };
+enum { UI_STAR_CYCLE_MS = 3240 };
+uint8_t UIMainMenu_StarPhase(uint32_t age);
+void UIMainMenu_DrawStar(uint8_t phase);
+
+typedef struct {
+    Motion slide;
+    uint8_t card_from, pill_from, label_from;
+} UIMenuMotion;
+
+typedef struct {
+    uint8_t card, pill, label;
+    uint16_t phase; /* Rounded carousel position modulo one revolution. */
+} UIMenuPose;
+
+bool UIMainMenu_Move(MenuCursor *cursor, UIMenuMotion *motion, int direction, uint32_t now);
+UIMenuPose UIMainMenu_DrawMotion(const MenuCursor *cursor, UIMenuMotion *motion, uint32_t now);
+UIMenuPose UIMainMenu_StaticPose(const MenuCursor *cursor);
 
 /* One ordered catalogue shared by static firmware and host rendering. */
 const MenuDef *UIMainMenu_Definition(void);

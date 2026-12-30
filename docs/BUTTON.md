@@ -103,11 +103,11 @@ NONE=0，PRESS=1，RELEASE=2，SHORT=4，LONG=8，REPEAT=16。按下和释放各
 
 ## 14. FreeRTOS 调度与 FIFO
 
-- 在 USB 和日志初始化后，[KeyInput_Start](../App/KeyInput.c) 初始化三份 FSM，创建静态队列，然后调用 xTaskCreateStatic。任务可能在创建函数返回前就开始运行。队列或任务创建失败时 start_failed 置 1，尝试记录一次故障，WatchApp 退回 vTaskDelay，设备调度继续。内核断言和栈溢出钩子保持原策略。
+- 应用初始化时，[KeyInput_Start](../App/KeyInput.c) 初始化三份 FSM，创建静态队列，然后调用 xTaskCreateStatic。任务可能在创建函数返回前就开始运行。队列或任务创建失败时 start_failed 置 1，WatchApp 退回 vTaskDelay，设备调度继续。内核断言和栈溢出钩子保持原策略。
 - V10.3.1 使用 vTaskDelayUntil 和原生优先级 osPriorityNormal1（25）。每轮取实际的 xTaskGetTickCount，依次采样 UP、DOWN、OK。编译时限定 32 位 tick、1000 Hz 和静态分配。RTOS tick 驱动按键，HAL_GetTick 驱动外设重试，两者不相减。若本轮结束已达到下一期限，记一次超期并从当前 tick 重新等待 10 tick。不会重放错过的采样。短于一周期的迟到可能缩短下一次间隔。
 - [KeyEvent_t](../App/KeyInput.h) 由 timestamp_ms（32 位）、events（16 位）、key_id（8 位）、pressed_mask（8 位）依次组成，静态断言大小和偏移。一次非空更新只排一条，先确认 PRESS 或 RELEASE 对应的持键变化，再写入这一步的位图。ID 0、1、2 对应 UP、DOWN、OK 和位图的 bit 0、1、2。事件值见第 10 节。没有序号。新增超出 16 位的事件不会被截断入队，会计作关键丢失。
 - xQueueSend 等待为 0。占用达到 24 时丢弃纯 REPEAT，含其他位的组合仍走关键路径。队列满或关键发送失败则累计 critical_dropped，保留生产者最新稳定状态。每轮扫描后尝试追加一条 events=0、key_id=KEY_ID_COUNT 的 SYNC，成功前保持待同步，多次溢出可合并。旧消息不覆盖，消费者按序用每条消息的位图更新 app_pressed_mask。即使丢失 RELEASE 后没有新按键，腾出空间后仍可纠正持键状态。不能恢复已丢失的离散动作。
-- WatchApp_Wait 在启动 2000 tick 及之后每个 100 tick 窗口内以剩余时间阻塞接收，每处理一条就检查原期限。持续事件不会重启预算。实际设备周期还包含同步操作、调度延迟和最后一条日志耗时。设备执行期间不消费。日志正文含采样 tick、id、events、held，恢复消息为 SYNC held。USB 未枚举或 BUSY 允许丢日志，逻辑不依赖发送成功。
+- WatchApp_Wait 在启动 100 tick 及之后每个 100 tick 窗口内以剩余时间阻塞接收，每处理一条就检查原期限。持续事件不会重启预算。实际设备周期还包含同步操作和调度延迟。设备执行期间不消费。使用 key_diag 查看按键诊断。
 - 容量依据为默认双向消抖 20 ms，保守按每键每 20 ms 一个确认边沿，三键约 150 条/s。长期保持产生的 LONG 和 REPEAT 频率更低，但 LONG 可紧邻 RELEASE，按每键额外一个边界事件估算。对阻塞窗口 T，可用 3 × (floor(T/20 ms) + 2) 估计关键消息上界，再加原有积压。100 kHz OLED 全刷理论约 100.08 ms，约 21 条上界，空队列有余量。若已有 24 条积压，保留的 8 槽也无法保证无损。
 - RTC 当前采用时间戳重试，5 秒重试间隔不等于连续阻塞 5 秒。HAL 同步仍可能等待约 1 秒，期间保守上界可到 156 条。初始化清屏加首帧全刷也可能超过 200 ms。32 槽只作为起始预算。优先缩短同步阻塞、在耗时操作之间消费事件，并测量连续不消费时间，再决定是否调整容量。不能只靠队列长度保证不丢键。
 
@@ -225,7 +225,7 @@ Phase 0.5 依照本次接线要求恢复 PA7。主工程与独立索引副本的
 2. 三键分别短按、长按、快速连续按，核对 PRESS、SHORT/RELEASE 和 LONG 互斥。UP/DOWN 长按后每 150 ms 连发，OK 不连发。
 3. 多键同按及交错释放，确认各自独立。App 按掩码整条打印，SHORT 与 RELEASE 同行显示 events=6。
 4. 在 OLED 跨分钟全刷和 RTC 重试期间操作，检查表盘、走时、最大扫描间隔、队列水位及关键丢弃数。初始目标为正常场景最大扫描间隔不超过 20 ms、关键丢弃为零，需实测确认。
-5. 拔掉 USB、模拟 BUSY，并持续运行。用调试器检查事件计数、日志丢弃、任务栈高水位、最低 Heap，无卡死或异常复位。不能用终端行数代替输入事件计数。
+5. 在连续输入和 OLED 故障恢复期间持续运行。用 SWD 调试器检查事件计数、任务栈高水位和最低 Heap，观察有无卡死或异常复位。
 
 ## 19. 已知限制
 

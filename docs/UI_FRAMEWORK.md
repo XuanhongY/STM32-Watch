@@ -34,7 +34,7 @@ cmake --build build/GalleryDemo
 - [UIEvent](../App/Pages/UIEvent.h) 位于应用输入边界。UIEvent_Accept 先处理每条 FIFO 消息，切页成功后调用 UIEvent_OnTransition。屏障包含切页时以及同 tick 后续消息中的按住键，直至 RELEASE 或 SYNC 修复状态。释放包按更新前的屏障判断，避免连带 SHORT/LONG 穿透。SYNC 自身不产生动作。WatchPages 负责把通过过滤的消息交给当前页面。
 - 通用 UIEvent_Map 将一条获准的 KeyEvent_t 映射为至多一个枚举值。UP/DOWN 的 PRESS 对应 PREV/NEXT，REPEAT 对应 PREV_REPEAT/NEXT_REPEAT，SHORT、LONG 和释放不再移动。OK 的 LONG 优先于 SHORT，同时带 RELEASE 仍产生 BACK 或 CONFIRM。普通释放、无效编号和空消息返回 NONE。实际菜单通过 move_cursor 单独判定方向键 SHORT 和 REPEAT，忽略 PRESS，防止重复步进。
 - [MenuModel](../Components/MenuModel/MenuModel.h) 只依赖标准 C。static const MenuDef 引用 MenuItem 表，每项包含 label、id 和 disabled。MENU_ICONS 最多六项，循环移动。MENU_LIST 最多 255 项，窗口四行，边界停止。MenuModel_Move 只接受 −1/+1，跳过禁用项，至多查 count−1 项，返回 true 才需重绘。MenuModel_Current 在无可用选择时返回 NULL。
-- 首次创建菜单会话调用 MenuModel_Init 选择首个启用项。每张固定表单独保存 MenuCursor 的 selected 和 first 两个索引，退出时保留。父页再次 enter 时复用游标或用 MenuModel_Restore 恢复快照，修正窗口并保证选项可见。选项失效回退至首个可用项，空表或全部禁用时返回 false。快照仅适用于同一张表。一级菜单、Settings 和 System 各保存一份游标。
+- 首次创建菜单会话调用 MenuModel_Init 选择首个启用项。每张固定表单独保存 MenuCursor 的 selected 和 first 两个索引，退出时保留。父页再次 enter 时复用游标或用 MenuModel_Restore 恢复快照，修正窗口并保证选项可见。选项失效回退至首个可用项，空表或全部禁用时返回 false。快照仅适用于同一张表。一级菜单、Settings 和 About 各保存一份游标。About 内切换列表和详情视图，复用页面过渡和输入屏障。
 - 复用四层 PageManager。PageManager_Event 现在需要可写管理器，拒绝嵌套派发，同一回调最多成功导航一次。PageManager_PushById 接收页面指针表、实际项数和索引，拒绝越界和空入口。enter/exit 仍不得发起导航。
 - ARM GCC 14.3.1 的 sizeof 单位为 B。MenuItem 8，MenuDef 8，MenuCursor 2，UIEvent 1，UIEventGate 8，KeyEvent_t 8，Page 和 PageManager 各 20。枚举大小与工具链有关，不用于传输。详见[本地回归](TESTING.md)。
 

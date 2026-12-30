@@ -1,5 +1,6 @@
 #include "KeyInput.h"
 #include "WatchApp.h"
+#include "OLED_Timing.h"
 #include "WatchPages.h"
 #include "UISystem.h"
 #include "BSP_Key.h"
@@ -7,7 +8,6 @@
 #include "OLED_Text.h"
 #include "task.h"
 #include "queue.h"
-#include "log.h"
 #include "nor.h"
 #include "ImageStore.h"
 #include "W25QXX.h"
@@ -23,11 +23,10 @@
 /* Script a finite trace. The task runs until the last requested delay. */
 static jmp_buf done;
 static void (*scan)(void *);
-static unsigned test, round_no, rounds, count, head, levels, reads, logs;
+static unsigned test, round_no, rounds, count, head, levels, reads, receive_calls;
 static uint32_t tick, pause_ms;
 static KeyEvent_t fifo[32];
 static unsigned rtc_calls, face_calls, oled_calls;
-static unsigned discarded;
 static unsigned oled_frames, oled_pages, full_faces;
 static uint8_t first_page_byte;
 static char message[24];
@@ -46,6 +45,7 @@ static uint32_t date_focus;
 static char date_status[24];
 static char settings_badge[12];
 static char system_title[20];
+static unsigned device_fields;
 static char reset_text[20];
 static bool cancel_selected;
 void SystemMetrics_Read(SystemMetrics *m)
@@ -121,7 +121,7 @@ int xQueueReceive(QueueHandle_t q, void *data, TickType_t wait)
         KeyEvent_t e = {tick, BUTTON_EVENT_PRESS, 0, 1};
         memcpy(data, &e, sizeof e);
         ++tick;
-        CHECK(logs < 2200);
+        CHECK(++receive_calls <= 200);
         return pdPASS;
     }
     if (!count) {
@@ -174,18 +174,8 @@ static void trace(unsigned n, unsigned mask)
     CHECK(round_no == n && reads == n * 3 && key_diag.scan_count == n);
 }
 
-void Log_Init(void) {}
 static unsigned flash_probes;
 void FlashProbe_Run(void) { ++flash_probes; }
-void Log_Printf(const char *tag, const char *fmt, ...)
-{
-    (void)fmt;
-    if (test == 18) {
-        ++discarded;
-        return;
-    }
-    if (!strcmp(tag, "KEY")) ++logs;
-}
 HAL_StatusTypeDef OLED_Init(void)
 {
     ++oled_calls;
@@ -196,10 +186,26 @@ HAL_StatusTypeDef OLED_Init(void)
 HAL_StatusTypeDef OLED_Update(void)
 {
     ++oled_frames;
-    if (test == 29) tick += 5;
+    if (test == 27 || test == 29) tick += 5;
     if (!fail_frames) return HAL_OK;
     --fail_frames;
     return HAL_TIMEOUT;
+}
+static unsigned menu_partial_frames, bar_updates, star_updates;
+HAL_StatusTypeDef OLED_UpdateArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    if (x == 7 && y == 44 && w == 114 && h == 9) { ++bar_updates; return HAL_OK; }
+    if (x == 48 && y == 16 && w == 54 && h == 21) return HAL_OK;
+    if (x == 88 && y == 6 && w == 5 && (h == 5 || h == 2)) { ++star_updates; return HAL_OK; }
+    if (y == 0) {
+        CHECK(x == 44 && w == 40 && h == 8);
+        ++menu_partial_frames;
+        return OLED_Update();
+    }
+    CHECK((x == 0 && y == 8 && w == 128 && h == 32) ||
+          (x == 40 && y == 40 && w == 48 && h == 16) ||
+          (x == 26 && y == 56 && w == 76 && h == 8));
+    return HAL_OK;
 }
 void OLED_Clear(void)
 {
@@ -218,6 +224,26 @@ void OLED_DrawPixel(uint8_t x, uint8_t y, uint8_t color)
 {
     CHECK(x < OLED_WIDTH && y < OLED_HEIGHT && color <= 1);
 }
+bool OLED_GetPixel(int16_t x, int16_t y)
+{
+    CHECK(x >= 0 && x < (int)OLED_WIDTH && y >= 0 && y < (int)OLED_HEIGHT);
+    return false;
+}
+static unsigned list_mask_spans;
+static unsigned slide_draws;
+static int16_t viewport;
+void OLED_SetViewportX(int16_t x) { viewport = x; }
+void OLED_ShiftHorizontal(int16_t distance)
+{
+    CHECK(distance > -128 && distance < 128 && distance != 0 && viewport == 0);
+    ++slide_draws;
+}
+
+void OLED_InvertArea(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    CHECK(x >= 2 && x + w <= 126 && y >= 0 && y + h <= 64 && w > 0 && h > 0);
+    ++list_mask_spans;
+}
 void OLED_DrawChar(int16_t x, int16_t y, char ch, uint8_t color)
 {
     if (x == 110 && ch == '%') {
@@ -235,6 +261,7 @@ void OLED_DrawUInt(int16_t x, int16_t y, uint32_t value, uint8_t min_digits, uin
 {
     (void)x;
     if ((y == 19 || y == 34) && color == OLED_BLACK) date_focus = value;
+    if (y == 24 && value == 72) device_fields |= 1U << 0;
     drawn_number = value;
     drawn_min_digits = min_digits;
 }
@@ -245,7 +272,14 @@ void OLED_DrawString(int16_t x, int16_t y, const char *s, uint8_t c)
         memcpy(reset_text, s, strlen(s) + 1U);
     if (x == 4 && y == 3 && strlen(s) < sizeof system_title)
         memcpy(system_title, s, strlen(s) + 1U);
-    if (x == 74 && y == 4 && strlen(s) < sizeof settings_badge)
+    if (y == 14 && !strcmp(s, "STM32F103C8T6")) device_fields |= 1U << 1;
+    if (y == 24 && !strcmp(s, "OLED 128x64")) device_fields |= 1U << 2;
+    if (y == 34 && !strcmp(s, "NOR W25Q128")) device_fields |= 1U << 3;
+    if (y == 34 && !strcmp(s, "Debug")) device_fields |= 1U << 4;
+    if (y == 44 && !strcmp(s, "v0.4.0")) device_fields |= 1U << 5;
+    if (y == 54 && !strcmp(s, "c268801")) device_fields |= 1U << 6;
+    if (y == 54 && !strcmp(s, "Modified")) device_fields |= 1U << 7;
+    if (x == 74 && y >= 4 && y <= 52 && (y - 4) % 16 == 0 && strlen(s) < sizeof settings_badge)
         memcpy(settings_badge, s, strlen(s) + 1U);
     if (y == 27 && strlen(s) < sizeof message) memcpy(message, s, strlen(s) + 1U);
     if (y == 43 && strlen(s) < sizeof menu_label) memcpy(menu_label, s, strlen(s) + 1U);
@@ -307,6 +341,8 @@ HAL_StatusTypeDef WatchFace_Update(const WatchDateTime *now, const WatchDateTime
     return HAL_OK;
 }
 
+void WatchFace_Draw(const WatchDateTime *now) { last_face = *now; }
+
 static void queue_key(uint8_t id, uint16_t bits, uint8_t held)
 {
     CHECK(count < 32);
@@ -315,9 +351,12 @@ static void queue_key(uint8_t id, uint16_t bits, uint8_t held)
 
 static void key(uint8_t id, uint16_t bits)
 {
+    bool sliding = WatchPages_Sliding();
     ++tick;
     queue_key(id, bits, 0);
     WatchApp_Wait(10);
+    /* Legacy assertions target settled pages. Slide cases sample intermediate frames. */
+    if (test != 61 && test != 62 && !sliding && WatchPages_Sliding()) tick += 200;
 }
 
 static void save_picture(uint16_t id, uint8_t byte)
@@ -411,7 +450,7 @@ int main(int argc, char **argv)
     case 11:
         tick = UINT32_MAX - 200;
         WatchApp_Init();
-        CHECK(WatchApp_Step() == 2000 && rtc_calls == 0);
+        CHECK(WatchApp_Step() == 100 && rtc_calls == 0);
         CHECK(flash_probes == 0);
         CHECK(WatchApp_Step() == 100 && rtc_calls == 1);
         tick += 4999;
@@ -424,16 +463,16 @@ int main(int argc, char **argv)
         tick = UINT32_MAX - 50;
         WatchApp_Init();
         WatchApp_Wait(WatchApp_Step());
-        CHECK(tick == 1949 && logs && !rtc_calls);
+        CHECK(tick == 49 && receive_calls == 100 && !rtc_calls);
         WatchApp_Wait(WatchApp_Step());
-        CHECK(tick == 2049 && face_calls == 1);
+        CHECK(tick == 149 && receive_calls == 200 && face_calls == 1);
         CHECK(WatchApp_Step() == 100 && face_calls == 2);
         break;
     case 13:
     case 14:
         WatchApp_Init();
         WatchApp_Wait(WatchApp_Step());
-        CHECK(!scan && key_diag.start_failed && tick == 2000);
+        CHECK(!scan && key_diag.start_failed && tick == 100);
         CHECK(WatchApp_Step() == 100 && face_calls == 1);
         break;
     case 15:
@@ -462,7 +501,7 @@ int main(int argc, char **argv)
     case 18:
         trace(6, 1);
         WatchApp_Wait(100);
-        CHECK(discarded == 2 && count == 0 && tick == 160);
+        CHECK(count == 0 && tick == 160);
         CHECK(key_diag.event_consumed == 2 && !key_diag.app_pressed_mask);
         break;
     case 19:
@@ -488,10 +527,7 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
-        key(KEY_ID_DOWN, tap);
-        key(KEY_ID_DOWN, tap);
         if (test == 40) key(KEY_ID_DOWN, tap);
         key(KEY_ID_OK, tap);
         WatchApp_Step();
@@ -500,12 +536,12 @@ int main(int argc, char **argv)
             for (unsigned i = 0; i < 4; ++i) key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
             key(KEY_ID_OK, back);
             WatchApp_Step();
-            CHECK(WatchPages_ScreenOffSeconds() == 30 && list_selected[3]);
+            CHECK(WatchPages_ScreenOffSeconds() == 30 && list_selected[1]);
             key(KEY_ID_OK, tap);
             for (unsigned i = 0; i < 4; ++i) key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
             key(KEY_ID_OK, tap);
             WatchApp_Step();
-            CHECK(WatchPages_ScreenOffSeconds() == 0 && list_selected[3]);
+            CHECK(WatchPages_ScreenOffSeconds() == 0 && list_selected[1]);
             tick += 150000;
             WatchApp_Step();
             CHECK(display_off_calls == 0);
@@ -529,7 +565,7 @@ int main(int argc, char **argv)
             CHECK(WatchPages_BrightnessTarget() == 55 && contrast_calls == writes);
             key(KEY_ID_OK, back);
             WatchApp_Step();
-            CHECK(contrast_value == 128 && displayed_brightness == 50 && list_selected[2]);
+            CHECK(contrast_value == 128 && displayed_brightness == 50 && list_selected[0]);
         }
         break;
     }
@@ -593,10 +629,7 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
-        key(KEY_ID_DOWN, tap);
-        key(KEY_ID_DOWN, tap);
         WatchApp_Step();
         CHECK(displayed_brightness_calls && displayed_brightness == 50);
         CHECK(displayed_brightness_min_digits == 1);
@@ -621,7 +654,7 @@ int main(int argc, char **argv)
             CHECK(contrast_value == 140 && displayed_brightness == 55);
             unsigned before_retry = contrast_calls;
             fail_frames = 2;
-            key(KEY_ID_UP, tap);
+            key(KEY_ID_DOWN, tap);
             WatchApp_Step();
             WatchApp_Step();
             WatchApp_Step();
@@ -693,11 +726,8 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
         if (test == 56) {
-            key(KEY_ID_DOWN, tap);
-            key(KEY_ID_DOWN, tap);
             key(KEY_ID_OK, tap);
             key(KEY_ID_UP, tap);
             WatchApp_Step();
@@ -792,8 +822,10 @@ int main(int argc, char **argv)
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
+        for (unsigned i = 0; i < 4; ++i) key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
         WatchApp_Step();
-        CHECK(!strcmp(list_row[0], "Device Info") && list_selected[0]);
+        CHECK(!strcmp(list_row[0], "Device & Version") && list_selected[0]);
         key(KEY_ID_DOWN, tap);
         key(KEY_ID_OK, tap);
         WatchApp_Step();
@@ -809,7 +841,19 @@ int main(int argc, char **argv)
         CHECK(!strcmp(list_row[1], "Memory") && list_selected[1]);
         key(KEY_ID_OK, back);
         WatchApp_Step();
-        CHECK(!strcmp(menu_label, "System"));
+        CHECK(!strcmp(list_row[3], "About") && list_selected[3]);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(list_row[1], "Memory") && list_selected[1]);
+        key(KEY_ID_DOWN, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(system_title, "STORAGE"));
+        key(KEY_ID_OK, back);
+        key(KEY_ID_OK, back);
+        key(KEY_ID_OK, back);
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "Settings"));
         CHECK(!nor_headers && !nor_erases && !nor_programs);
         break;
     }
@@ -826,10 +870,7 @@ int main(int argc, char **argv)
         CHECK(!nor_erases && !nor_programs && contrast_value == 128);
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
-        key(KEY_ID_DOWN, tap);
-        key(KEY_ID_DOWN, tap);
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
         WatchApp_Step();
@@ -888,8 +929,8 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
+        key(KEY_ID_DOWN, tap);
         key(KEY_ID_DOWN, tap);
         rtc_read_fail = test == 44;
         rtc_out_of_range = test == 46;
@@ -933,7 +974,7 @@ int main(int argc, char **argv)
             }
             key(KEY_ID_OK, back);
             WatchApp_Step();
-            CHECK(list_selected[1] && !strcmp(list_row[1], "Date & Time"));
+            CHECK(list_selected[2] && !strcmp(list_row[2], "Date & Time"));
             CHECK(rtc_time.year == 2024 && rtc_time.month == 2 && !rtc_writes);
             key(KEY_ID_OK, tap);
             WatchApp_Step();
@@ -961,7 +1002,7 @@ int main(int argc, char **argv)
         }
         key(KEY_ID_OK, tap);
         WatchApp_Step();
-        CHECK(list_selected[1] && !strcmp(list_row[1], "Date & Time") && !rtc_out_of_range);
+        CHECK(list_selected[2] && !strcmp(list_row[2], "Date & Time") && !rtc_out_of_range);
         CHECK(rtc_writes == (test == 44 ? 2U : 1U));
         CHECK(rtc_time.year == (test == 46 ? 2001 : 2025));
         CHECK(rtc_time.day == (test == 46 ? 1 : 28));
@@ -981,10 +1022,7 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
-        key(KEY_ID_DOWN, tap);
-        key(KEY_ID_DOWN, tap);
         key(KEY_ID_OK, tap);
         WatchApp_Step();
         CHECK(!placeholder && contrast_value == 128);
@@ -1005,21 +1043,22 @@ int main(int argc, char **argv)
         WatchApp_Step();
         key(KEY_ID_OK, tap);
         key(KEY_ID_UP, tap);
-        key(KEY_ID_UP, tap);
         key(KEY_ID_OK, tap);
         WatchApp_Step();
-        CHECK(!strcmp(list_row[0], "Watch Face") && list_selected[0]);
-        CHECK(!strcmp(list_row[3], "Screen Off") && !list_selected[3]);
+        CHECK(!strcmp(list_row[0], "Brightness") && list_selected[0]);
+        CHECK(!strcmp(list_row[3], "Watch Face") && !list_selected[3]);
         unsigned frames = oled_frames;
         key(KEY_ID_UP, tap);
         WatchApp_Step();
         CHECK(oled_frames == frames);
         for (unsigned i = 0; i < 4; ++i) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+        tick += 180;
         WatchApp_Step();
-        CHECK(!strcmp(list_row[0], "Date & Time") && !list_selected[0]);
-        CHECK(!strcmp(list_row[3], "System Info") && list_selected[3]);
+        CHECK(!strcmp(list_row[0], "Screen Off") && !list_selected[0]);
+        CHECK(!strcmp(list_row[3], "About") && list_selected[3]);
         if (test == 30) {
             key(KEY_ID_DOWN, tap);
+            tick += 180;
             WatchApp_Step();
             CHECK(!strcmp(list_row[3], "Reset Settings") && list_selected[3]);
             frames = oled_frames;
@@ -1030,20 +1069,20 @@ int main(int argc, char **argv)
         if (test == 31) {
             key(KEY_ID_OK, tap);
             WatchApp_Step();
-            CHECK(!placeholder && !strcmp(list_row[0], "Device Info"));
+            CHECK(!placeholder && !strcmp(list_row[0], "Device & Version"));
             key(KEY_ID_OK, tap);
             WatchApp_Step();
-            CHECK(!strcmp(system_title, "DEVICE INFO"));
+            CHECK(!strcmp(system_title, "DEVICE & VERSION") && device_fields == 0xffU);
             key(KEY_ID_OK, back);
             key(KEY_ID_OK, back);
             WatchApp_Step();
-            CHECK(!placeholder && !strcmp(list_row[0], "Date & Time") && list_selected[3]);
+            CHECK(!placeholder && !strcmp(list_row[0], "Screen Off") && list_selected[3]);
             key(KEY_ID_OK, back);
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "Settings"));
             key(KEY_ID_OK, tap);
             WatchApp_Step();
-            CHECK(!strcmp(list_row[0], "Date & Time") && list_selected[3]);
+            CHECK(!strcmp(list_row[0], "Screen Off") && list_selected[3]);
         }
         break;
     }
@@ -1081,8 +1120,7 @@ int main(int argc, char **argv)
             tick += 1000;
             WatchApp_Step();
             CHECK(oled_calls == 2 && oled_frames == 3 && !strcmp(menu_label, "Watch"));
-            CHECK(watch_ui_timing.page_flush_last_ms == 5 && watch_ui_timing.page_flush_max_ms == 5);
-            CHECK(watch_ui_timing.page_flush_failures == 2);
+            CHECK(watch_ui_timing.page_switch.count == 0 && watch_ui_timing.page_switch.failures == 1);
             rtc_second = 25;
             WatchApp_Step();
             CHECK(oled_frames == 3 && face_calls == 1);
@@ -1090,16 +1128,20 @@ int main(int argc, char **argv)
             WatchApp_Step();
             CHECK(face_calls == 2 && full_faces == 2);
         } else if (test == 27) {
+            CHECK(watch_ui_timing.page_switch.count == 1 && watch_ui_timing.page_switch.last_ticks == 205);
             key(KEY_ID_UP, BUTTON_EVENT_PRESS);
             WatchApp_Step();
             CHECK(oled_frames == 1);
             key(KEY_ID_UP, tap);
+            tick += 220;
             WatchApp_Step();
-            CHECK(!strcmp(menu_label, "System"));
+            CHECK(!strcmp(menu_label, "Settings"));
             key(KEY_ID_DOWN, tap);
+            tick += 220;
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "Watch"));
             for (unsigned i = 0; i < 302; ++i) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+            tick += 220;
             WatchApp_Step();
             CHECK(!strcmp(menu_label, "Games"));
             key(KEY_ID_OK, tap);
@@ -1109,6 +1151,14 @@ int main(int argc, char **argv)
             key(KEY_ID_OK, BUTTON_EVENT_RELEASE);
             WatchApp_Step();
             CHECK(!placeholder && !strcmp(menu_label, "Games"));
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_DOWN, tap);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(placeholder);
+            key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(!placeholder && !strcmp(menu_label, "Pet"));
         } else {
             key(KEY_ID_DOWN, tap);
             key(KEY_ID_OK, tap);
@@ -1196,6 +1246,208 @@ int main(int argc, char **argv)
         key(KEY_ID_OK, BUTTON_EVENT_RELEASE);
         WatchApp_Step();
         CHECK(face_calls == 2 && full_faces == 2);
+        break;
+    }
+    case 57:
+    case 58: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "Watch"));
+        key(KEY_ID_DOWN, tap);
+        WatchApp_Step();
+        CHECK(menu_partial_frames == 0);
+        tick += 34;
+        WatchApp_Step();
+        CHECK(!strcmp(menu_label, "Watch") && menu_partial_frames == 1);
+        tick += 68;
+        if (test == 57) {
+            WatchApp_Wait(WatchApp_Step());
+            CHECK(watch_ui_timing.menu_missed_frames > 0);
+            key(KEY_ID_UP, BUTTON_EVENT_REPEAT);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(placeholder && !WatchPages_IsHome()); /* Select Watch during reversal. */
+            key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(!strcmp(menu_label, "Watch"));
+            unsigned frames = oled_frames;
+            tick += 300;
+            WatchApp_Step();
+            CHECK(oled_frames == frames);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && !strcmp(menu_label, "Gallery"));
+            CHECK(menu_partial_frames == 1 && oled_frames == frames + 1);
+
+            key(KEY_ID_DOWN, tap);
+            WatchApp_Step();
+            tick += 34;
+            fail_frames = 1;
+            WatchApp_Step();
+            CHECK(watch_ui_timing.menu_transfer.failures == 1 && menu_partial_frames == 2);
+            WatchApp_Step();
+            CHECK(!strcmp(menu_label, "Games") && oled_frames == frames + 3);
+            tick += 300;
+            WatchApp_Step();
+            CHECK(oled_frames == frames + 3 && menu_partial_frames == 2);
+        }
+        break;
+    }
+    case 59:
+    case 60: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(list_selected[0] && !strcmp(list_row[0], "Brightness"));
+        key(KEY_ID_DOWN, tap);
+        if (test == 59) key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+        WatchApp_Step();
+        CHECK(list_mask_spans == 9 && !list_selected[0]);
+        tick += 50;
+        if (test == 59) {
+            key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+            key(KEY_ID_UP, tap);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(date_focus && list_mask_spans == 9);
+            key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+            WatchApp_Step();
+            CHECK(list_selected[2]);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && list_selected[1] && list_mask_spans == 9);
+        }
+        unsigned frames = oled_frames;
+        tick += 250;
+        WatchApp_Step();
+        CHECK(oled_frames == frames);
+        break;
+    }
+    case 61:
+    case 62: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        const uint16_t back = BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        CHECK(WatchPages_Sliding() && !WatchPages_IsHome());
+        tick += 40;
+        WatchApp_Step();
+        CHECK(slide_draws == 1 && viewport == 0 && !strcmp(menu_label, "Watch"));
+        if (test == 61) {
+            key(KEY_ID_UP, tap);
+            key(KEY_ID_OK, tap);
+            CHECK(!WatchPages_Sliding());
+            WatchApp_Step();
+            CHECK(!strcmp(list_row[0], "Brightness"));
+            key(KEY_ID_OK, tap);
+            CHECK(WatchPages_Sliding());
+            tick += 40;
+            WatchApp_Step();
+            CHECK(slide_draws == 2 && displayed_brightness == 50);
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(!WatchPages_Sliding() && list_selected[0]);
+            key(KEY_ID_OK, back);
+            CHECK(WatchPages_Sliding());
+            key(KEY_ID_OK, back);
+            WatchApp_Step();
+            CHECK(WatchPages_IsHome() && !WatchPages_Sliding() && full_faces == 2);
+            CHECK(nor_erases == 0 && nor_programs == 0 && rtc_writes == 0);
+        } else {
+            tick += 31000;
+            unsigned frames = oled_frames;
+            WatchApp_Step();
+            CHECK(display_off_calls == 1 && !WatchPages_Sliding() && oled_frames == frames);
+            ++tick;
+            queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+            WatchApp_Wait(10);
+            key(KEY_ID_OK, tap);
+            WatchApp_Step();
+            CHECK(display_on_calls == 1 && !strcmp(menu_label, "Watch"));
+            CHECK(oled_frames == frames + 1 && slide_draws == 1);
+        }
+        break;
+    }
+    case 63:
+    case 64: {
+        const uint16_t tap = BUTTON_EVENT_SHORT | BUTTON_EVENT_RELEASE;
+        Nor_Reset();
+        WatchApp_Init();
+        WatchApp_Wait(WatchApp_Step());
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        if (test == 64) {
+            unsigned frames = oled_frames;
+            tick += 3000;
+            WatchApp_Step();
+            CHECK(star_updates == 1 && oled_frames == frames);
+            tick += 120;
+            WatchApp_Step();
+            CHECK(star_updates == 2 && oled_frames == frames);
+            tick += 31000;
+            WatchApp_Step();
+            CHECK(star_updates == 2 && display_off_calls == 1);
+            break;
+        }
+        key(KEY_ID_UP, tap);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        key(KEY_ID_UP, tap);
+        WatchApp_Step();
+        CHECK(contrast_value == 140 && !nor_erases && !nor_programs);
+        tick += 45;
+        WatchApp_Step();
+        CHECK(bar_updates == 1);
+        key(KEY_ID_DOWN, BUTTON_EVENT_REPEAT);
+        WatchApp_Step();
+        CHECK(contrast_value == 128 && !nor_erases && !nor_programs);
+        tick += 31000;
+        WatchApp_Step();
+        CHECK(display_off_calls == 1 && bar_updates == 1);
+        ++tick;
+        queue_key(KEY_ID_OK, BUTTON_EVENT_PRESS, 4);
+        WatchApp_Wait(10);
+        key(KEY_ID_OK, tap);
+        WatchApp_Step();
+        CHECK(display_on_calls == 1 && bar_updates == 1);
+        key(KEY_ID_UP, tap);
+        WatchApp_Step();
+        key(KEY_ID_OK, BUTTON_EVENT_LONG | BUTTON_EVENT_RELEASE);
+        WatchApp_Step();
+        CHECK(contrast_value == 128 && !nor_erases && !nor_programs);
         break;
     }
     default: return 1;
