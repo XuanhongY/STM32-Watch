@@ -542,4 +542,6 @@ python -B tools/preview_menu_motion.py build/3g-check/host-Debug/render_preview.
 
 标准固件 Debug / Release 干净构建成功，两套静态分析各 37/37，无新增警告。CubeMX 6.16.1 在隔离副本生成并返回 OK。副本 Debug / Release 构建、配置源检查和编译数据库检查通过。标准与再生成 ELF/MAP 确认 USB 专属依赖缺席，Release LTO 及调试符号保留。已独立执行 F5 的构建任务，镜像和符号均指向标准 `build/Debug/Watch.elf`。
 
-400 kHz 已有用户实板目测记录。一级、二级、页面过渡和微动画已有各阶段实板功能记录。精确帧率、I2C 时序及长时统计仍待测。Phase 4.7 无 USB 冷启动与 SWD、Phase 4.8 Release LTO，以及 Phase 4.9 菜单和 About 的发布候选实板回归仍为 **PENDING**。
+400 kHz 已有用户实板目测记录。一级、二级、页面过渡和微动画已有各阶段实板功能记录。
+
+用户确认 v0.6.0 候选 `9544582` 的实板功能回归验收已完成，覆盖前述无 USB 冷启动与 SWD、Release LTO、新菜单和 About。此处记录整体验收，不补写逐项测量值。精确刷新帧率、I2C 波形和时序、长时稳定性统计及任务栈水位仍待实测。
