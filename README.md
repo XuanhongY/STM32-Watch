@@ -1,5 +1,13 @@
 # STM32 Watch
 
+<!-- portfolio-demo -->
+## 实机演示 · 三键操作与 OLED 界面
+
+[![按键切换表盘与图标菜单](docs/demo/preview.gif)](docs/demo/demo.mp4)
+
+[查看完整演示（45 秒，静音）](docs/demo/demo.mp4) · 从像素猫表盘进入图标菜单，浏览设置页，再切换表盘。视频展示开发中的固件，界面可能与当前分支不同。
+
+
 [![Firmware CI](https://github.com/Zeppel11111/STM32-Watch/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeppel11111/STM32-Watch/actions/workflows/ci.yml)
 
 STM32F103 + FreeRTOS 的单色手表固件。左侧绘制模拟表盘，右侧显示年月日和 24 小时时间。当前设计的重点是保持走时、降低 OLED 总线流量，并在外设出错后恢复一致画面。
